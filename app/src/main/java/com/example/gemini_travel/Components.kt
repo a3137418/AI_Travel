@@ -35,7 +35,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDecoration // FIX: 補上此 Import
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +49,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
+import kotlin.math.cos
+import kotlin.math.sin
 
 // ==========================================
 // 1. Core UI Components
@@ -106,7 +108,7 @@ fun CurrencySelector(
     label: String,
     selectedCurrency: String,
     onCurrencySelected: (String) -> Unit,
-    allCurrencies: List<String>,
+    allCurrencies: List<String> = MockData.exchangeRates.keys.toList().sorted(),
     quickCurrencies: MutableList<String> = MockData.favoriteCurrencies
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -181,19 +183,24 @@ fun CurrencySelector(
                         selected = currency == selectedCurrency,
                         onClick = { onCurrencySelected(currency) },
                         label = { Text(currency, style = MaterialTheme.typography.labelSmall) },
-                        enabled = true,
+                        enabled = true, // FIX: 明確傳入 enabled
                         colors = InputChipDefaults.inputChipColors(
                             selectedContainerColor = JapaneseColor.Primary.copy(alpha = 0.1f),
                             selectedLabelColor = JapaneseColor.Primary
                         ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            borderColor = if (currency == selectedCurrency) JapaneseColor.Primary else Color.LightGray,
-                            borderWidth = 0.5.dp,
+                        // FIX: border 必須傳入 enabled 和 selected 狀態
+                        border = InputChipDefaults.inputChipBorder(
                             enabled = true,
-                            selected = currency == selectedCurrency
+                            selected = currency == selectedCurrency,
+                            borderColor = if (currency == selectedCurrency) JapaneseColor.Primary else Color.LightGray,
+                            borderWidth = 0.5.dp
                         ),
                         trailingIcon = {
-                            Icon(Icons.Default.Close, null, Modifier.size(14.dp).clickable { quickCurrencies.remove(currency) })
+                            Icon(
+                                Icons.Default.Close,
+                                null,
+                                Modifier.size(14.dp).clickable { quickCurrencies.remove(currency) }
+                            )
                         },
                         modifier = Modifier.height(32.dp)
                     )
@@ -203,7 +210,7 @@ fun CurrencySelector(
     }
 }
 
-// --- AddExpenseDialog ---
+// --- AddExpenseDialog (垂直排列版面) ---
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddExpenseDialog(onDismiss: () -> Unit, onConfirm: (String, Double, String, String, String) -> Unit) {
@@ -215,37 +222,32 @@ fun AddExpenseDialog(onDismiss: () -> Unit, onConfirm: (String, Double, String, 
     var expanded by remember { mutableStateOf(false) }
     var selectedTrip by remember { mutableStateOf(MockData.trips.firstOrNull()) }
 
-    // 為了讓 CurrencySelector 正常運作，這裡我們也使用 MockData 的 keys
-    val allCurrencies = MockData.exchangeRates.keys.toList().sorted()
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("新增記帳", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Row 1: Amount & Currency (Compact)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = amountStr,
-                        onValueChange = { if (it.all { c -> c.isDigit() || c == '.' }) amountStr = it },
-                        label = { Text("金額") },
-                        textStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1.2f),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = JapaneseColor.Primary,
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
-                        )
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.weight(1f)) {
-                        CurrencySelector("幣別", selectedCurrency, { selectedCurrency = it }, allCurrencies = allCurrencies, quickCurrencies = MockData.favoriteCurrencies)
-                    }
-                }
 
-                // Row 2: Title
+                // 金額輸入
+                OutlinedTextField(
+                    value = amountStr,
+                    onValueChange = { if (it.all { c -> c.isDigit() || c == '.' }) amountStr = it },
+                    label = { Text("金額") },
+                    textStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = JapaneseColor.Primary,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
+                    )
+                )
+
+                // 幣別選擇
+                CurrencySelector("幣別", selectedCurrency, { selectedCurrency = it }, quickCurrencies = MockData.favoriteCurrencies)
+
+                // 項目名稱
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -259,7 +261,7 @@ fun AddExpenseDialog(onDismiss: () -> Unit, onConfirm: (String, Double, String, 
                     )
                 )
 
-                // Row 3: Trip Selector
+                // 行程選擇
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = selectedTrip?.name ?: "選擇行程",
@@ -279,7 +281,7 @@ fun AddExpenseDialog(onDismiss: () -> Unit, onConfirm: (String, Double, String, 
                     }
                 }
 
-                // Row 4: Categories
+                // 類別選擇
                 Text("類別", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     categories.forEach { cat ->
@@ -287,7 +289,7 @@ fun AddExpenseDialog(onDismiss: () -> Unit, onConfirm: (String, Double, String, 
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat, style = MaterialTheme.typography.labelSmall) },
-                            enabled = true,
+                            enabled = true, // FIX: 明確傳入 enabled
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = JapaneseColor.Accent.copy(alpha = 0.2f),
                                 selectedLabelColor = JapaneseColor.Accent
@@ -315,7 +317,7 @@ fun AddExpenseDialog(onDismiss: () -> Unit, onConfirm: (String, Double, String, 
     )
 }
 
-// --- CurrencyConverterDialog (垂直排列版面 + 串接即時匯率 API) ---
+// --- CurrencyConverterDialog (垂直排列版面) ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CurrencyConverterDialog(onDismiss: () -> Unit) {
@@ -323,56 +325,18 @@ fun CurrencyConverterDialog(onDismiss: () -> Unit) {
     var fromCurrency by remember { mutableStateOf("TWD") }
     var toCurrency by remember { mutableStateOf("JPY") }
 
-    // 匯率狀態 (加入即時抓取)
-    var rates by remember { mutableStateOf(MockData.exchangeRates) }
-    var isLive by remember { mutableStateOf(false) }
-
-    // 抓取匯率
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            try {
-                val url = URL("https://api.exchangerate-api.com/v4/latest/TWD")
-                val response = url.readText()
-                val jsonObject = JSONObject(response)
-                val apiRates = jsonObject.getJSONObject("rates")
-
-                val newRates = mutableMapOf<String, Double>()
-                val keys = apiRates.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    newRates[key] = apiRates.getDouble(key)
-                }
-
-                // 合併 MockData 確保完整性
-                MockData.exchangeRates.keys.forEach { if (!newRates.containsKey(it)) newRates[it] = MockData.exchangeRates[it]!! }
-
-                rates = newRates
-                isLive = true
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    val allCurrencies = rates.keys.toList().sorted()
-
-    val fromRate = rates[fromCurrency] ?: 1.0
-    val toRate = rates[toCurrency] ?: 1.0
+    val fromRate = MockData.exchangeRates[fromCurrency] ?: 1.0
+    val toRate = MockData.exchangeRates[toCurrency] ?: 1.0
     val inputAmount = amount.toDoubleOrNull() ?: 0.0
     val result = (inputAmount / fromRate) * toRate
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text("幣值換算", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
-                Text(if(isLive) "(即時匯率)" else "(預設匯率)", style = MaterialTheme.typography.labelSmall, color = if(isLive) Color.Green else Color.Gray)
-            }
-        },
+        title = { Text("幣值換算", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // 持有貨幣選擇
-                CurrencySelector("持有貨幣", fromCurrency, { fromCurrency = it }, allCurrencies = allCurrencies, quickCurrencies = MockData.favoriteCurrencies)
+                // 持有貨幣
+                CurrencySelector("持有貨幣", fromCurrency, { fromCurrency = it }, quickCurrencies = MockData.favoriteCurrencies)
 
                 // 金額輸入
                 OutlinedTextField(
@@ -397,16 +361,11 @@ fun CurrencyConverterDialog(onDismiss: () -> Unit) {
                         modifier = Modifier
                             .background(Color.White, CircleShape)
                             .padding(4.dp)
-                            .clickable {
-                                val temp = fromCurrency
-                                fromCurrency = toCurrency
-                                toCurrency = temp
-                            }
                     )
                 }
 
-                // 目標貨幣選擇
-                CurrencySelector("目標貨幣", toCurrency, { toCurrency = it }, allCurrencies = allCurrencies, quickCurrencies = MockData.favoriteCurrencies)
+                // 目標貨幣
+                CurrencySelector("目標貨幣", toCurrency, { toCurrency = it }, quickCurrencies = MockData.favoriteCurrencies)
 
                 // 結果顯示
                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
@@ -428,7 +387,7 @@ fun CurrencyConverterDialog(onDismiss: () -> Unit) {
     )
 }
 
-// --- WeatherWidget ---
+// --- WeatherWidget (保持原樣) ---
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun WeatherWidget() {
@@ -468,7 +427,7 @@ fun WeatherWidget() {
     }
 }
 
-// --- PackingListDialog ---
+// --- PackingListDialog (修正 TextField 顏色) ---
 @Composable
 fun PackingListDialog(onDismiss: () -> Unit) {
     var newItemName by remember { mutableStateOf("") }
@@ -514,6 +473,7 @@ fun PackingListDialog(onDismiss: () -> Unit) {
                                     )
                                 )
                             } else {
+                                // FIX: 使用 TextDecoration.LineThrough
                                 Text(
                                     text = item.name,
                                     style = MaterialTheme.typography.bodyLarge.copy(

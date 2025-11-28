@@ -34,24 +34,10 @@ fun TicketsScreen() {
     var selectedTicket by remember { mutableStateOf<Ticket?>(null) }
 
     if (showAddDialog) {
-        AddTicketDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { type, route, date, provider, tripId ->
-                MockData.addTicket(
-                    Ticket(
-                        id = UUID.randomUUID().toString(),
-                        tripId = tripId,
-                        type = type,
-                        route = route,
-                        date = date,
-                        provider = provider,
-                        isExpired = false,
-                        seat = "未劃位"
-                    )
-                )
-                showAddDialog = false
-            }
-        )
+        AddTicketDialog({ showAddDialog = false }) { type, route, date, provider, tripId ->
+            MockData.addTicket(Ticket(UUID.randomUUID().toString(), tripId, type, route, date, provider))
+            showAddDialog = false
+        }
     }
     if (selectedTicket != null) TicketDetailDialog(selectedTicket!!) { selectedTicket = null }
 
@@ -60,18 +46,9 @@ fun TicketsScreen() {
             Text("交通票券", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth()) {
-                FilterChip(
-                    selected = filterState == "upcoming",
-                    onClick = { filterState = "upcoming" },
-                    label = { Text("即將出發") },
-                    leadingIcon = if (filterState == "upcoming") { { Icon(Icons.Filled.Check, null) } } else null
-                )
+                FilterChip(selected = filterState == "upcoming", onClick = { filterState = "upcoming" }, label = { Text("即將出發") })
                 Spacer(Modifier.width(8.dp))
-                FilterChip(
-                    selected = filterState == "all",
-                    onClick = { filterState = "all" },
-                    label = { Text("全部歷史") }
-                )
+                FilterChip(selected = filterState == "all", onClick = { filterState = "all" }, label = { Text("全部歷史") })
             }
             Spacer(Modifier.height(16.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -79,12 +56,7 @@ fun TicketsScreen() {
                 items(filtered) { ticket -> TicketItem(ticket) { selectedTicket = ticket } }
             }
         }
-        FloatingActionButton(
-            onClick = { showAddDialog = true },
-            containerColor = JapaneseColor.Accent,
-            contentColor = Color.White,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)
-        ) { Icon(Icons.Filled.Add, "Add") }
+        FloatingActionButton({ showAddDialog = true }, containerColor = JapaneseColor.Accent, contentColor = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)) { Icon(Icons.Filled.Add, "Add") }
     }
 }
 
@@ -103,49 +75,64 @@ fun AddTicketDialog(onDismiss: () -> Unit, onConfirm: (TicketType, String, Strin
         title = { Text("新增票券", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Type
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TicketType.entries.forEach { type ->
                         FilterChip(
                             selected = selectedType == type,
                             onClick = { selectedType = type },
-                            label = { Text(when(type){ TicketType.FLIGHT->"飛機"; TicketType.TRAIN->"火車"; else->"巴士"}) }
-                            // 移除 colors 參數以使用預設值，避免錯誤
+                            label = { Text(when(type){ TicketType.FLIGHT->"飛機"; TicketType.TRAIN->"火車"; else->"巴士"}) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = JapaneseColor.Accent.copy(alpha = 0.2f), selectedLabelColor = JapaneseColor.Accent)
                         )
                     }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        route, { route = it },
+                        value = route, onValueChange = { route = it },
                         label = { Text("路線 (TPE→NRT)") },
-                        singleLine = true, modifier = Modifier.weight(1f)
-                        // 移除 colors
+                        singleLine = true, modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = JapaneseColor.Primary,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
                     )
                     OutlinedTextField(
-                        provider, { provider = it },
+                        value = provider, onValueChange = { provider = it },
                         label = { Text("班次 (JX800)") },
-                        singleLine = true, modifier = Modifier.weight(1f)
-                        // 移除 colors
+                        singleLine = true, modifier = Modifier.weight(1f),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = JapaneseColor.Primary,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
                     )
                 }
 
                 OutlinedTextField(
-                    dateStr, { dateStr = it },
+                    value = dateStr, onValueChange = { dateStr = it },
                     label = { Text("日期時間") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = { Icon(Icons.Outlined.CalendarToday, null) }
-                    // 移除 colors
+                    trailingIcon = { Icon(Icons.Outlined.CalendarToday, null) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = JapaneseColor.Primary,
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White
+                    )
                 )
 
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        selectedTrip?.name ?: "選擇關聯行程", {},
+                        value = selectedTrip?.name ?: "選擇關聯行程", onValueChange = {},
                         readOnly = true,
                         label = { Text("關聯行程") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
-                        // 移除 colors
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = JapaneseColor.Primary,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(Color.White)) {
                         MockData.trips.forEach { trip -> DropdownMenuItem(text = { Text(trip.name) }, onClick = { selectedTrip = trip; expanded = false }) }
@@ -177,9 +164,7 @@ fun TicketDetailDialog(ticket: Ticket, onDismiss: () -> Unit) {
                 Text(ticket.date, style = MaterialTheme.typography.bodyMedium)
                 Box(Modifier.size(200.dp).background(Color.Black).border(4.dp, Color.White)) {
                     Canvas(Modifier.fillMaxSize()) {
-                        drawRect(Color.White, Offset(20f, 20f), Size(50f, 50f))
-                        drawRect(Color.White, Offset(size.width - 70f, 20f), Size(50f, 50f))
-                        drawRect(Color.White, Offset(20f, size.height - 70f), Size(50f, 50f))
+                        drawRect(Color.White, Offset(20f, 20f), Size(50f, 50f)); drawRect(Color.White, Offset(size.width - 70f, 20f), Size(50f, 50f)); drawRect(Color.White, Offset(20f, size.height - 70f), Size(50f, 50f))
                     }
                 }
                 Text("座位: ${ticket.seat}", style = MaterialTheme.typography.headlineSmall, color = JapaneseColor.Primary)

@@ -1,53 +1,193 @@
 package com.example.gemini_travel
 
+import android.util.Log
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.ktx.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ktx.firestore
+import com.google.firebase.ktx.Firebase
 import java.util.UUID
 
 object MockData {
-    var userProfile = mutableStateOf(UserProfile("Traveler Andy", "andy@travelmate.com"))
+    // UI 狀態 (Observable Lists) - 這些列表會自動與 Firebase 同步
+    val trips = mutableStateListOf<Trip>()
+    val tickets = mutableStateListOf<Ticket>()
+    val expenses = mutableStateListOf<Expense>()
+    val tripEvents = mutableStateListOf<TripEvent>()
+    val packingList = mutableStateListOf<PackingItem>()
 
-    // 新增：全域的常用幣別清單 (支援新增刪除)
+    // 使用者資料
+    var userProfile = mutableStateOf(UserProfile("載入中...", ""))
+
+    // 常用幣別 (這個比較適合存本地或 UserProfile，這裡先暫存記憶體)
     val favoriteCurrencies = mutableStateListOf("TWD", "JPY", "USD", "KRW", "CNY", "EUR")
 
-    val trips = mutableStateListOf(
-        Trip("1", "東京春季賞櫻", "2025/03/25 - 2025/03/30", 5, "JP", "🌸", 150000.0),
-        Trip("2", "京都古都巡禮", "2024/11/10 - 2024/11/15", 6, "JP", "🍁", 120000.0),
-        Trip("3", "台北週末小旅行", "2025/05/10 - 2025/05/12", 3, "TW", "🥟", 15000.0)
-    )
+    // Firebase 實體
+    private lateinit var auth: FirebaseAuth
+    private lateinit var db: FirebaseFirestore
+    private var userId: String = ""
+    private const val TAG = "FirebaseRepo"
 
-    // ... (保留原本的 tickets, expenses, tripEvents, places, weatherData, exchangeRates, packingList) ...
-    // 為節省篇幅，以下資料保持不變，請保留您原本檔案中的內容
-    val tickets = mutableStateListOf(
-        Ticket("t1", "1", TicketType.FLIGHT, "TPE → NRT", "2025/03/25 09:00", "星宇航空 JX800", false, "12A"),
-        Ticket("t2", "1", TicketType.TRAIN, "成田 → 上野", "2025/03/25 14:00", "Skyliner", false, "5車 3B"),
-        Ticket("t3", "2", TicketType.FLIGHT, "KIX → TPE", "2024/11/15 10:00", "長榮航空 BR131", true, "45H")
-    )
+    // --- 初始化 ---
+    // 在 MainActivity onCreate 呼叫
+    fun initialize() {
+        try {
+            auth = Firebase.auth
+            db = Firebase.firestore
+            signInAnonymously()
+        } catch (e: Exception) {
+            Log.e(TAG, "Firebase 初始化失敗: ${e.message}")
+            // 如果沒有 google-services.json，這裡會報錯，但不影響 App 啟動 (只是沒資料)
+        }
+    }
 
-    val expenses = mutableStateListOf(
-        Expense("e1", "1", "新宿格拉斯麗飯店", 25000.0, "JPY", "住宿", "2025/03/25"),
-        Expense("e2", "1", "一蘭拉麵", 980.0, "JPY", "餐飲", "2025/03/25"),
-        Expense("e3", "1", "Skyliner 車票", 2570.0, "JPY", "交通", "2025/03/25"),
-        Expense("e4", "1", "迪士尼門票", 8900.0, "JPY", "景點", "2025/03/26"),
-        Expense("e5", "1", "藥妝店採購", 12000.0, "JPY", "購物", "2025/03/27"),
-        Expense("e6", "3", "鼎泰豐", 1500.0, "TWD", "餐飲", "2025/05/10")
-    )
+    private fun signInAnonymously() {
+        val currentUser = auth.currentUser
+        if (currentUser != null) {
+            userId = currentUser.uid
+            Log.d(TAG, "已登入使用者: $userId")
+            startListening()
+        } else {
+            auth.signInAnonymously()
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        userId = auth.currentUser?.uid ?: ""
+                        Log.d(TAG, "匿名登入成功: $userId")
+                        startListening()
+                    } else {
+                        Log.e(TAG, "匿名登入失敗", task.exception)
+                    }
+                }
+        }
+    }
 
-    val tripEvents = mutableStateListOf(
-        TripEvent("ev1", "1", 1, "09:00", "抵達東京成田機場", "辦理入境手續、領取 JR Pass", EventType.TRANSPORT),
-        TripEvent("ev2", "1", 1, "11:30", "搭乘 Skyliner 前往市區", "車程約 40 分鐘", EventType.TRANSPORT),
-        TripEvent("ev3", "1", 1, "13:00", "飯店 Check-in", "新宿格拉斯麗飯店", EventType.HOTEL),
-        TripEvent("ev4", "1", 1, "14:30", "新宿御苑賞櫻", "日本櫻花百選之一", EventType.ATTRACTION),
-        TripEvent("ev5", "1", 1, "18:00", "歌舞伎町晚餐", "燒肉或居酒屋體驗", EventType.FOOD),
-        TripEvent("ev6", "1", 2, "08:30", "前往迪士尼樂園", "搭乘 JR 線前往舞濱站", EventType.TRANSPORT),
-        TripEvent("ev7", "1", 2, "09:30", "東京迪士尼樂園", "全日遊玩", EventType.ATTRACTION),
-        TripEvent("ev8", "1", 2, "20:30", "夜間遊行與煙火", "城堡前廣場", EventType.ATTRACTION)
-    )
+    // --- 監聽資料 (Realtime Updates) ---
+    private fun startListening() {
+        if (userId.isEmpty()) return
 
+        // 資料路徑: users/{userId}/{collectionName}
+        val userRef = db.collection("users").document(userId)
+
+        // 1. 監聽 Trips
+        userRef.collection("trips").addSnapshotListener { snapshot, e ->
+            if (e != null) return@addSnapshotListener
+            val list = snapshot?.toObjects(Trip::class.java) ?: emptyList()
+            trips.clear()
+            trips.addAll(list)
+        }
+
+        // 2. 監聽 Expenses
+        userRef.collection("expenses").addSnapshotListener { snapshot, e ->
+            if (e != null) return@addSnapshotListener
+            val list = snapshot?.toObjects(Expense::class.java) ?: emptyList()
+            expenses.clear()
+            expenses.addAll(list)
+        }
+
+        // 3. 監聽 Tickets
+        userRef.collection("tickets").addSnapshotListener { snapshot, e ->
+            if (e != null) return@addSnapshotListener
+            val list = snapshot?.toObjects(Ticket::class.java) ?: emptyList()
+            tickets.clear()
+            tickets.addAll(list)
+        }
+
+        // 4. 監聽 Events
+        userRef.collection("events").addSnapshotListener { snapshot, e ->
+            if (e != null) return@addSnapshotListener
+            val list = snapshot?.toObjects(TripEvent::class.java) ?: emptyList()
+            tripEvents.clear()
+            tripEvents.addAll(list)
+            tripEvents.sortBy { it.time } // 本地排序
+        }
+
+        // 5. 監聽 Packing List
+        userRef.collection("packing").addSnapshotListener { snapshot, e ->
+            if (e != null) return@addSnapshotListener
+            val list = snapshot?.toObjects(PackingItem::class.java) ?: emptyList()
+            packingList.clear()
+            // 如果是空的(第一次)，加入預設值
+            if (list.isEmpty() && packingList.isEmpty()) {
+                // 初始化預設清單
+                initDefaultPackingList()
+            } else {
+                packingList.addAll(list)
+            }
+        }
+
+        // 6. 監聽 User Profile
+        userRef.collection("profile").document("me").addSnapshotListener { snapshot, e ->
+            if (snapshot != null && snapshot.exists()) {
+                snapshot.toObject(UserProfile::class.java)?.let { userProfile.value = it }
+            } else {
+                // 初始化預設 Profile
+                updateUser("Traveler", "guest@travelmate.com")
+            }
+        }
+    }
+
+    private fun initDefaultPackingList() {
+        val defaults = listOf(
+            PackingItem(name = "護照"), PackingItem(name = "機票/車票"),
+            PackingItem(name = "外幣/信用卡"), PackingItem(name = "行動電源")
+        )
+        defaults.forEach { addPackingItem(it) }
+    }
+
+    // --- 資料操作 (CRUD) ---
+
+    private fun saveData(collection: String, id: String, data: Any) {
+        if (userId.isEmpty()) return
+        db.collection("users").document(userId).collection(collection).document(id).set(data)
+    }
+
+    private fun deleteData(collection: String, id: String) {
+        if (userId.isEmpty()) return
+        db.collection("users").document(userId).collection(collection).document(id).delete()
+    }
+
+    // Trips
+    fun addTrip(trip: Trip) = saveData("trips", trip.id, trip)
+    fun updateTrip(trip: Trip) = saveData("trips", trip.id, trip)
+    fun deleteTrip(tripId: String) {
+        deleteData("trips", tripId)
+        // 級聯刪除關聯資料 (簡單實作)
+        expenses.filter { it.tripId == tripId }.forEach { deleteData("expenses", it.id) }
+        tickets.filter { it.tripId == tripId }.forEach { deleteData("tickets", it.id) }
+        tripEvents.filter { it.tripId == tripId }.forEach { deleteData("events", it.id) }
+    }
+    fun getTrip(id: String): Trip? = trips.find { it.id == id }
+
+    // Expenses
+    fun addExpense(expense: Expense) = saveData("expenses", expense.id, expense)
+    fun getExpensesForTrip(tripId: String) = expenses.filter { it.tripId == tripId }
+
+    // Tickets
+    fun addTicket(ticket: Ticket) = saveData("tickets", ticket.id, ticket)
+
+    // Events
+    fun addTripEvent(event: TripEvent) = saveData("events", event.id, event)
+    fun deleteTripEvent(eventId: String) = deleteData("events", eventId)
+    fun getTripEventsForDay(tripId: String, day: Int) = tripEvents.filter { it.tripId == tripId && it.day == day }.sortedBy { it.time }
+
+    // User
+    fun updateUser(name: String, email: String) {
+        val profile = UserProfile(name, email)
+        db.collection("users").document(userId).collection("profile").document("me").set(profile)
+    }
+
+    // Packing List (直接操作 DB)
+    fun addPackingItem(item: PackingItem) = saveData("packing", item.id, item)
+    fun removePackingItem(item: PackingItem) = deleteData("packing", item.id)
+    fun updatePackingItem(item: PackingItem) = saveData("packing", item.id, item)
+
+    // --- 靜態資料 (不存 DB) ---
     val places = listOf(
         Place("p1", "一蘭拉麵", PlaceType.RESTAURANT, 4.8, "東京", "日本人氣第一的豚骨拉麵", "🍜"),
         Place("p2", "晴空塔", PlaceType.ATTRACTION, 4.7, "東京", "東京必去地標，俯瞰全市美景", "🗼"),
@@ -68,25 +208,5 @@ object MockData {
         "京都" to WeatherInfo("京都", 17, "多雲", Icons.Outlined.Cloud, "舒適的古都漫遊天氣")
     )
 
-    val exchangeRates = mapOf("TWD" to 1.0, "JPY" to 4.64, "USD" to 0.031, "KRW" to 42.5, "EUR" to 0.029, "CNY" to 0.22, "GBP" to 0.025, "AUD" to 0.048, "CAD" to 0.043, "CHF" to 0.028)
-
-    val packingList = mutableStateListOf(
-        PackingItem(name = "護照"), PackingItem(name = "機票/車票"),
-        PackingItem(name = "外幣/信用卡"), PackingItem(name = "行動電源"),
-        PackingItem(name = "轉接頭"), PackingItem(name = "常備藥品"),
-        PackingItem(name = "盥洗用品"), PackingItem(name = "衣物")
-    )
-
-    // ... (Helper Functions 保持不變) ...
-    fun getTripEventsForDay(tripId: String, day: Int) = tripEvents.filter { it.tripId == tripId && it.day == day }.sortedBy { it.time }
-    fun addTripEvent(event: TripEvent) { tripEvents.add(event); tripEvents.sortBy { it.time } }
-    fun deleteTripEvent(eventId: String) { tripEvents.removeAll { it.id == eventId } }
-    fun getTrip(id: String) = trips.find { it.id == id }
-    fun addTrip(trip: Trip) { trips.add(0, trip) }
-    fun updateTrip(updatedTrip: Trip) { val index = trips.indexOfFirst { it.id == updatedTrip.id }; if (index != -1) trips[index] = updatedTrip }
-    fun deleteTrip(tripId: String) { trips.removeAll { it.id == tripId }; expenses.removeAll { it.tripId == tripId }; tickets.removeAll { it.tripId == tripId }; tripEvents.removeAll { it.tripId == tripId } }
-    fun addExpense(expense: Expense) { expenses.add(0, expense) }
-    fun addTicket(ticket: Ticket) { tickets.add(0, ticket) }
-    fun getExpensesForTrip(tripId: String) = expenses.filter { it.tripId == tripId }
-    fun updateUser(name: String, email: String) { userProfile.value = UserProfile(name, email) }
+    val exchangeRates = mapOf("TWD" to 1.0, "JPY" to 4.64, "USD" to 0.031, "KRW" to 42.5, "EUR" to 0.029, "CNY" to 0.22)
 }

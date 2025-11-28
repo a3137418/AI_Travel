@@ -30,6 +30,10 @@ class MainActivity : ComponentActivity() {
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // [新增] 初始化 Firebase (重要！)
+        MockData.initialize()
+
         setContent {
             // 套用 Theme.kt 中的主題
             TravelMateTheme {
