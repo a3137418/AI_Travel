@@ -1,5 +1,6 @@
 package com.example.gemini_travel
 
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -11,15 +12,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * OpenAI GPT-4o API Helper
- * 支援翻譯和行程規劃功能
+ * Azure OpenAI GPT-4o API Helper
  */
 object OpenAIHelper {
 
     // ⚠️ 請將 API Key 改成從安全的地方讀取
     // 可以使用 BuildConfig、local.properties 或環境變數
-    private const val API_KEY = BuildConfig.OPENAI_API_KEY
-
+    private const val API_KEY = BuildConfig.OPENAI_API_KEY // 替換成您的 OpenAI API Key
 
     private const val API_URL = "https://a3137-mii9wgng-eastus2.openai.azure.com/openai/v1/chat/completions"
     private const val MODEL = "gpt-4o" // 使用 GPT-4o 模型
@@ -145,96 +144,88 @@ object OpenAIHelper {
         }
     }
 
-    /**
-     * 1. 翻譯功能
-     * @param text 要翻譯的文字
-     * @param targetLang 目標語言（預設：日文）
-     * @return 翻譯結果
-     */
+    // 1. 翻譯功能
     suspend fun translate(text: String, targetLang: String = "日文"): String {
         val prompt = """
             請將以下文字翻譯成$targetLang。
             只需給出翻譯結果，不要包含發音或額外解釋。
-            
             文字：$text
         """.trimIndent()
 
         return callOpenAI(prompt, temperature = 0.3f, maxTokens = 500)
     }
 
-    /**
-     * 2. 行程規劃功能
-     * @param destination 目的地
-     * @param days 天數
-     * @param budget 預算（台幣）
-     * @param style 旅遊風格
-     * @return 行程規劃結果
-     */
+    // 2. 行程規劃功能
     suspend fun planTrip(
         destination: String,
         days: Int,
         budget: Float,
         style: String
-    ): String {
+    ): AIItinerary? {
         val prompt = """
-            請為我規劃一個 $destination 的 $days 天旅行。
-            預算約為台幣 ${budget.toInt()} 元。
-            旅遊風格偏好：$style。
+            請為我規劃一個 $destination 的 $days 天旅行，預算約台幣 ${budget.toInt()} 元，風格：$style。
             
-            請依照以下格式回傳（不要使用 Markdown 符號）：
-            
-            標題：[一句吸引人的行程名稱]
-            
-            [第一天]
-            上午：...
-            下午：...
-            晚上：...
-            
-            [第二天]
-            上午：...
-            下午：...
-            晚上：...
-            
-            (依此類推，共 $days 天)
-            
-            總花費預估：...
+            請嚴格遵守以下 JSON 格式回傳（不要包含 Markdown ```json 標記）：
+            {
+              "tripName": "充滿創意的行程標題",
+              "description": "約50字的行程總結與預算建議",
+              "days": [
+                {
+                  "day": 1,
+                  "events": [
+                    { "time": "09:00", "title": "活動標題", "description": "簡短說明", "type": "TRANSPORT" },
+                    { "time": "10:30", "title": "景點名稱", "description": "說明", "type": "ATTRACTION" },
+                    { "time": "12:00", "title": "餐廳名稱", "description": "說明", "type": "FOOD" },
+                    { "time": "14:00", "title": "飯店名稱", "description": "入住", "type": "HOTEL" }
+                  ]
+                },
+                { "day": 2, "events": [] }
+              ]
+            }
+            注意：type 只能是 ATTRACTION, FOOD, TRANSPORT, HOTEL 其中之一。
         """.trimIndent()
 
-        return callOpenAI(prompt, temperature = 0.8f, maxTokens = 2000)
-    }
+        val jsonString = callOpenAI(prompt, temperature = 0.7f, maxTokens = 3000)
 
-    /**
-     * 3. 智能對話功能（可選）
-     * @param userMessage 使用者訊息
-     * @return AI 回應
-     */
-    suspend fun chat(userMessage: String): String {
-        return callOpenAI(userMessage, temperature = 0.7f, maxTokens = 1000)
-    }
+        if (jsonString.isBlank()) return null
 
-    /**
-     * 4. 景點推薦功能（範例）
-     * @param destination 目的地
-     * @param interests 興趣列表
-     * @return 景點推薦
-     */
-    suspend fun recommendAttractions(
-        destination: String,
-        interests: List<String>
-    ): String {
-        val interestStr = interests.joinToString("、")
-        val prompt = """
-            我計劃前往 $destination 旅遊。
-            我的興趣是：$interestStr。
-            
-            請推薦 5 個適合我的景點，每個景點包含：
-            1. 景點名稱
-            2. 簡短介紹（1-2 句話）
-            3. 推薦理由
-            
-            請用清晰的格式列出，不要使用 Markdown。
-        """.trimIndent()
+        return try {
+            // 清理 Markdown 標記 (有些模型會習慣加 ```json)
+            val cleanJson = jsonString.replace("```json", "").replace("```", "").trim()
+            val jsonObject = JSONObject(cleanJson)
 
-        return callOpenAI(prompt, temperature = 0.7f, maxTokens = 1500)
+            val tripName = jsonObject.optString("tripName", "AI 推薦行程")
+            val description = jsonObject.optString("description", "")
+            val daysJson = jsonObject.optJSONArray("days")
+
+            val dailyPlans = mutableListOf<AIDailyPlan>()
+
+            if (daysJson != null) {
+                for (i in 0 until daysJson.length()) {
+                    val dayObj = daysJson.getJSONObject(i)
+                    val dayIndex = dayObj.optInt("day", i + 1)
+                    val eventsJson = dayObj.optJSONArray("events")
+
+                    val events = mutableListOf<AIEvent>()
+                    if (eventsJson != null) {
+                        for (j in 0 until eventsJson.length()) {
+                            val evObj = eventsJson.getJSONObject(j)
+                            events.add(AIEvent(
+                                time = evObj.optString("time", "00:00"),
+                                title = evObj.optString("title", "未命名活動"),
+                                description = evObj.optString("description", ""),
+                                type = evObj.optString("type", "ATTRACTION")
+                            ))
+                        }
+                    }
+                    dailyPlans.add(AIDailyPlan(dayIndex, events))
+                }
+            }
+
+            AIItinerary(tripName, description, dailyPlans)
+        } catch (e: Exception) {
+            Log.e("OpenAI", "Parsing Error: ${e.message}")
+            null
+        }
     }
 }

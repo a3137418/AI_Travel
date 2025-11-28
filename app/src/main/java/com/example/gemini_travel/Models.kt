@@ -6,7 +6,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-// 給所有欄位加上預設值，以符合 Firestore 序列化要求
+// ... (保留原本的 Trip, Ticket, Expense 等類別，不要刪除) ...
+// 請將以下 AI 相關的新模型加入到檔案末尾
+
 data class Trip(
     val id: String = "",
     val name: String = "",
@@ -62,7 +64,6 @@ data class TripEvent(
 
 enum class EventType { ATTRACTION, FOOD, TRANSPORT, HOTEL }
 
-// 以下為本地使用的輔助模型，不需要存入資料庫，維持原樣即可，但為了統一也加上預設值比較保險
 data class Place(
     val id: String = "",
     val name: String = "",
@@ -92,4 +93,23 @@ data class PackingItem(
 data class UserProfile(
     var name: String = "Traveler",
     var email: String = ""
+)
+
+// --- 新增：AI 回傳資料結構 ---
+data class AIItinerary(
+    val tripName: String,
+    val description: String,
+    val dailyPlans: List<AIDailyPlan>
+)
+
+data class AIDailyPlan(
+    val day: Int,
+    val events: List<AIEvent>
+)
+
+data class AIEvent(
+    val time: String,
+    val title: String,
+    val description: String,
+    val type: String // 對應 EventType 的字串 (ATTRACTION, FOOD, TRANSPORT, HOTEL)
 )
