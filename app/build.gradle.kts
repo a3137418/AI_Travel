@@ -1,9 +1,21 @@
+import java.util.Properties
+import java.io.FileInputStream
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
 }
+
+// 1. 讀取 local.properties 的邏輯
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(FileInputStream(localPropertiesFile))
+}
+// 取得 Key，如果沒找到則設為空字串 (避免編譯錯誤)
+val openAiApiKey = localProperties.getProperty("OPENAI_API_KEY") ?: ""
+
 
 // ✅ 強制解析策略
 configurations.all {
@@ -31,6 +43,11 @@ android {
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
+
+        // 2. 將 Key 注入到 BuildConfig
+        // 這樣在 Kotlin 程式碼中就可以透過 BuildConfig.OPENAI_API_KEY 存取
+        // ✅ 正確的寫法
+        buildConfigField("String", "OPENAI_API_KEY", "\"$openAiApiKey\"")
     }
 
     buildTypes {
@@ -54,6 +71,8 @@ android {
 
     buildFeatures {
         compose = true
+        // 3. 確保開啟 BuildConfig 功能
+        buildConfig = true
     }
 
     packaging {
@@ -108,6 +127,10 @@ dependencies {
         exclude(group = "com.google.protobuf", module = "protobuf-java")
     }
 
+    // ✅ Ktor 客戶端 (用於呼叫 Azure API)
+    implementation("io.ktor:ktor-client-android:2.3.7")
+    implementation("io.ktor:ktor-client-content-negotiation:2.3.7") // 新增內容協商
+    implementation("io.ktor:ktor-serialization-kotlinx-json:2.3.7") // 新增 JSON 序列化
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")

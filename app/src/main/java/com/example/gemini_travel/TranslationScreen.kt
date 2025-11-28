@@ -115,7 +115,7 @@ fun TranslationScreen(onBackClick: () -> Unit) {
                     if (inputText.isNotEmpty()) {
                         isTranslating = true
                         scope.launch {
-                            outputText = GeminiHelper.translate(inputText, targetLang)
+                            outputText = OpenAIHelper.translate(inputText, targetLang)
                             isTranslating = false
                         }
                     }
@@ -129,7 +129,7 @@ fun TranslationScreen(onBackClick: () -> Unit) {
                     if (inputText.isNotEmpty()) {
                         isTranslating = true
                         scope.launch {
-                            outputText = GeminiHelper.translate(inputText, targetLang)
+                            outputText = OpenAIHelper.translate(inputText, targetLang)
                             isTranslating = false
                         }
                     }

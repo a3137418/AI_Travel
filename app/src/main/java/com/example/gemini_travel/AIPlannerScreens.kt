@@ -183,7 +183,7 @@ fun AIPlannerResultScreen(
     LaunchedEffect(Unit) {
         scope.launch {
             // 呼叫 GeminiHelper
-            aiResultText = GeminiHelper.planTrip(destination, days, budget.toFloat(), "綜合風格")
+            aiResultText = OpenAIHelper.planTrip(destination, days, budget.toFloat(), "綜合風格")
             isLoading = false
         }
     }
