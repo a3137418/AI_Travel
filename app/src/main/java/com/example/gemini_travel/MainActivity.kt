@@ -1,5 +1,6 @@
 package com.example.gemini_travel
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,13 +26,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.google.android.libraries.places.api.Places
-
+import android.content.pm.PackageManager
+import android.util.Base64
+import java.security.MessageDigest
 
 // 1. 這是 App 的進入點
 class MainActivity : ComponentActivity() {
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+
         val MAPS_API_KEY = BuildConfig.MAPS_API_KEY
         // [新增] 初始化 Firebase (重要！)
         MockData.initialize()
@@ -48,6 +53,13 @@ class MainActivity : ComponentActivity() {
                 MainApp()
             }
         }
+
+    }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        // 將結果傳給 AuthManager 的 Facebook Callback
+        AuthManager.facebookCallbackManager.onActivityResult(requestCode, resultCode, data)
     }
 }
 

@@ -29,7 +29,8 @@ object MockData {
     private lateinit var db: FirebaseFirestore
     private var userId: String = ""
     private const val TAG = "FirebaseRepo"
-
+    // ✅ 新增：監聽器參考，用來在登出時移除監聽
+    private var tripListener: com.google.firebase.firestore.ListenerRegistration? = null
     // --- 初始化 ---
     fun initialize() {
         try {
@@ -99,6 +100,17 @@ object MockData {
                 updateUser("Traveler", "guest@travelmate.com", "台北", "TWD")
             }
         }
+
+
+
+        // ✅ 修改：將 listener 存起來
+        tripListener = userRef.collection("trips").addSnapshotListener { s, _ ->
+            val list = s?.toObjects(Trip::class.java) ?: emptyList()
+            trips.clear(); trips.addAll(list.sortedBy { it.getStartDate() })
+        }
+
+
+
     }
 
     private fun initDefaultPackingList() {
@@ -197,6 +209,19 @@ object MockData {
     )
 
     // 在 MockData object 內
-// ✅ 正確寫法：使用 mutableStateOf 包裹 Map
+    // ✅ 正確寫法：使用 mutableStateOf 包裹 Map
     val exchangeRates = mutableStateOf(mapOf("TWD" to 1.0, "JPY" to 4.64, "USD" to 0.031, "KRW" to 42.5, "EUR" to 0.029, "CNY" to 0.22))
+    // ✅ 新增：登出時呼叫此函式
+    fun clearData() {
+        userId = "" // 清空 UserID
+        tripListener?.remove() // 移除監聽
+
+        // 清空所有 UI 狀態
+        trips.clear()
+        tickets.clear()
+        expenses.clear()
+        tripEvents.clear()
+        packingList.clear()
+        userProfile.value = UserProfile("載入中...", "")
+    }
 }

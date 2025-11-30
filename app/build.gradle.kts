@@ -117,7 +117,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
-
+    // ✅ Facebook Login SDK (這行一定要有！)
+    implementation("com.facebook.android:facebook-login:16.0.0")
     // Navigation & Icons
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("androidx.compose.material:material-icons-extended")
@@ -175,6 +176,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.6.0")
     // ✅ Google Places SDK (用於搜尋地點與獲取照片)
     implementation("com.google.android.libraries.places:places:3.3.0")
+    // ✅ Google Play Services Auth (用於 Google 登入)
+    implementation("com.google.android.gms:play-services-auth:21.0.0")
     // ✅ 加入這行：讓 Google Task (Firebase/Maps/Places) 支援 await()
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1") // 如果還沒加
@@ -187,5 +190,8 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+
+
 
 }
