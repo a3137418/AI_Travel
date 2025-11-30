@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +22,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import android.location.Geocoder
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import java.util.Locale
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,6 +44,8 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     val trip = MockData.getTrip(tripId ?: "") ?: return
     var selectedDay by remember { mutableIntStateOf(1) }
     val events = MockData.tripEvents.filter { it.tripId == trip.id && it.day == selectedDay }.sortedBy { it.time }
+
+    // UI 狀態
     var showAddEventDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -41,6 +55,7 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     // 控制詳情 Dialog 顯示
     var selectedEventForDetail by remember { mutableStateOf<TripEvent?>(null) }
 
+    // Dialogs 邏輯
     if (showAddEventDialog) {
         AddTripEventDialog({ showAddEventDialog = false }) { title, time, desc, type ->
             MockData.addTripEvent(TripEvent(UUID.randomUUID().toString(), trip.id, selectedDay, time, title, desc, type))
@@ -92,10 +107,11 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
         )
     }
 
-    // 顯示景點詳情 Dialog
+    // 顯示詳情 Dialog
     if (selectedEventForDetail != null) {
-        EventDetailDialog(
+        EventDetailMapDialog(
             event = selectedEventForDetail!!,
+            locationContext = trip.destination,
             onDismiss = { selectedEventForDetail = null }
         )
     }
@@ -162,8 +178,9 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
                 items(events) { event ->
                     TimelineItem(
                         event = event,
-                        onClick = { selectedEventForDetail = event }, // 點擊查看詳情
-                        onLongClick = { eventToDelete = event }       // 長按刪除
+                        locationContext = trip.destination, // 傳入目的地
+                        onClick = { selectedEventForDetail = event },
+                        onLongClick = { eventToDelete = event }
                     )
                 }
 
@@ -173,98 +190,160 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     }
 }
 
-// --- 新增：景點詳情 Dialog (含地圖導覽與介紹) ---
+// --- 行程詳情 Dialog ---
 @Composable
-fun EventDetailDialog(event: TripEvent, onDismiss: () -> Unit) {
+fun EventDetailMapDialog(
+    event: TripEvent,
+    locationContext: String,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
+    var coordinates by remember { mutableStateOf<LatLng?>(null) }
+    val cameraPositionState = rememberCameraPositionState()
 
-    AlertDialog(
+    fun startNavigation() {
+        val query = "${event.title} $locationContext"
+        val gmmIntentUri = Uri.parse("google.navigation:q=${Uri.encode(query)}")
+        val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
+        mapIntent.setPackage("com.google.android.apps.maps")
+        try {
+            context.startActivity(mapIntent)
+        } catch (e: Exception) {
+            val webUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${Uri.encode(query)}")
+            context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
+        }
+    }
+
+    LaunchedEffect(event.title) {
+        withContext(Dispatchers.IO) {
+            try {
+                val geocoder = Geocoder(context, Locale.getDefault())
+                val query = "${event.title} $locationContext"
+                val addresses = geocoder.getFromLocationName(query, 1)
+
+                if (!addresses.isNullOrEmpty()) {
+                    val lat = addresses[0].latitude
+                    val lng = addresses[0].longitude
+                    val latLng = LatLng(lat, lng)
+                    withContext(Dispatchers.Main) {
+                        coordinates = latLng
+                        cameraPositionState.position = CameraPosition.fromLatLngZoom(latLng, 15f)
+                    }
+                }
+            } catch (e: Exception) { e.printStackTrace() }
+        }
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val icon = when (event.type) {
-                    EventType.ATTRACTION -> Icons.Filled.Place
-                    EventType.FOOD -> Icons.Filled.Restaurant
-                    EventType.TRANSPORT -> Icons.Filled.DirectionsBus
-                    EventType.HOTEL -> Icons.Filled.Hotel
-                }
-                Icon(icon, null, tint = JapaneseColor.Primary)
-                Spacer(Modifier.width(8.dp))
-                Text(event.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // 時間資訊
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(16.dp), tint = Color.Gray)
-                    Spacer(Modifier.width(4.dp))
-                    Text("預計時間：${event.time}", style = MaterialTheme.typography.bodyMedium)
-                }
-
-                Divider()
-
-                // 介紹內容
-                Text("介紹：", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
-                Text(
-                    text = if (event.description.isNotBlank()) event.description else "此景點暫無詳細介紹。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.DarkGray
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                // 模擬相關照片區
-                Text("相關照片：", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 這裡用 Icon 模擬照片，實際開發可換成 AsyncImage (Coil)
-                    repeat(3) {
-                        Box(
-                            modifier = Modifier
-                                .size(80.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.LightGray),
-                            contentAlignment = Alignment.Center
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(0.9f).fillMaxHeight(0.85f),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = JapaneseColor.Surface)
+        ) {
+            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                // 地圖預覽
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(250.dp).background(Color(0xFFE3F2FD))
+                ) {
+                    if (coordinates != null) {
+                        GoogleMap(
+                            modifier = Modifier.fillMaxSize(),
+                            cameraPositionState = cameraPositionState,
+                            uiSettings = MapUiSettings(zoomControlsEnabled = false, mapToolbarEnabled = false),
+                            onMapClick = { startNavigation() }
                         ) {
-                            Icon(Icons.Outlined.Image, null, tint = Color.White)
+                            Marker(state = MarkerState(position = coordinates!!), title = event.title, snippet = "點擊導航")
                         }
+                        Surface(modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp), color = JapaneseColor.Primary, shape = RoundedCornerShape(8.dp)) {
+                            Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).clickable { startNavigation() }, verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Navigation, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("導航", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.align(Alignment.Center).clickable { startNavigation() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Filled.Place, null, tint = Color.Red, modifier = Modifier.size(48.dp))
+                            Text("載入地圖中...", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        }
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.8f)) { Icon(Icons.Default.Close, null, modifier = Modifier.padding(4.dp)) }
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-
-                // 地圖導覽按鈕
-                Button(
-                    onClick = {
-                        // 使用 Intent 開啟 Google Maps
-                        // geo:0,0?q=Query 格式會自動搜尋並標記地點
-                        val gmmIntentUri = Uri.parse("geo:0,0?q=${Uri.encode(event.title)}")
-                        val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-                        mapIntent.setPackage("com.google.android.apps.maps")
-
-                        // 檢查是否有安裝 Google Maps，若無則開啟瀏覽器版
-                        if (mapIntent.resolveActivity(context.packageManager) != null) {
-                            context.startActivity(mapIntent)
-                        } else {
-                            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(event.title)}"))
-                            context.startActivity(browserIntent)
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val icon = when (event.type) {
+                            EventType.ATTRACTION -> Icons.Filled.Place
+                            EventType.FOOD -> Icons.Filled.Restaurant
+                            EventType.TRANSPORT -> Icons.Filled.DirectionsBus
+                            EventType.HOTEL -> Icons.Filled.Hotel
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
-                ) {
-                    Icon(Icons.Filled.Map, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Google 地圖導航")
+                        Icon(icon, null, tint = JapaneseColor.Primary, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(event.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
+                    }
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(16.dp), tint = Color.Gray)
+                        Spacer(Modifier.width(4.dp))
+                        Text("時間：${event.time}", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Divider(color = JapaneseColor.Divider)
+                    Spacer(Modifier.height(16.dp))
+
+                    Text("活動介紹", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (event.description.isNotBlank()) event.description else "暫無介紹。",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = JapaneseColor.TextPrimary
+                    )
+
+                    Spacer(Modifier.height(24.dp))
+
+                    // 照片牆
+                    Text("相關照片", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(modifier = Modifier.fillMaxWidth().height(160.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 左大圖 (Index 0)
+                        RealPlacePhoto(
+                            placeName = event.title,
+                            location = locationContext,
+                            photoIndex = 0,
+                            modifier = Modifier.weight(2f).fillMaxHeight().clip(RoundedCornerShape(12.dp))
+                        )
+                        // 右兩小圖 (Index 1, 2)
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RealPlacePhoto(
+                                placeName = event.title,
+                                location = locationContext,
+                                photoIndex = 1,
+                                modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            )
+                            RealPlacePhoto(
+                                placeName = event.title,
+                                location = locationContext,
+                                photoIndex = 2,
+                                modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Text("照片來源：Google Maps", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("關閉") }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(16.dp)
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -300,13 +379,16 @@ fun AddTripEventDialog(onDismiss: () -> Unit, onConfirm: (String, String, String
     )
 }
 
+// 🔥 重點修改：列表項目也加入「多張照片」的照片牆
 @Composable
 fun TimelineItem(
     event: TripEvent,
+    locationContext: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+        // 左側時間軸
         Column(
             horizontalAlignment = Alignment.End,
             modifier = Modifier.width(50.dp).padding(end = 8.dp)
@@ -319,28 +401,64 @@ fun TimelineItem(
             Box(Modifier.width(2.dp).fillMaxHeight().background(Color.LightGray.copy(alpha = 0.5f)))
         }
 
+        // 右側內容卡片
         Column(Modifier.weight(1f).padding(start = 12.dp, bottom = 24.dp)) {
             JapaneseCard(
                 onClick = onClick,
                 onLongClick = onLongClick
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).background(JapaneseColor.SurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(when (event.type) {
-                            EventType.ATTRACTION -> Icons.Outlined.PhotoCamera; EventType.FOOD -> Icons.Outlined.Restaurant
-                            EventType.TRANSPORT -> Icons.Outlined.DirectionsSubway; EventType.HOTEL -> Icons.Outlined.Hotel
-                        }, null, tint = JapaneseColor.TextSecondary, modifier = Modifier.size(20.dp))
+                Column {
+                    // 1. 標題與類型
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(32.dp).background(JapaneseColor.SurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(when (event.type) {
+                                EventType.ATTRACTION -> Icons.Outlined.PhotoCamera
+                                EventType.FOOD -> Icons.Outlined.Restaurant
+                                EventType.TRANSPORT -> Icons.Outlined.DirectionsSubway
+                                EventType.HOTEL -> Icons.Outlined.Hotel
+                            }, null, tint = JapaneseColor.TextSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(event.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(event.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                        if (event.description.isNotEmpty()) {
-                            Text(
-                                event.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = JapaneseColor.TextSecondary,
-                                maxLines = 2,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+
+                    // 2. 描述文字
+                    if (event.description.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            event.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = JapaneseColor.TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // 3. ✅ 列表卡片內的照片牆 (3張圖：1大2小)
+                    Row(modifier = Modifier.fillMaxWidth().height(100.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // 左大圖 (Index 0)
+                        RealPlacePhoto(
+                            placeName = event.title,
+                            location = locationContext,
+                            photoIndex = 0,
+                            modifier = Modifier.weight(1.5f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
+                        )
+
+                        // 右兩小圖 (Index 1, 2)
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            RealPlacePhoto(
+                                placeName = event.title,
+                                location = locationContext,
+                                photoIndex = 1,
+                                modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                            )
+                            RealPlacePhoto(
+                                placeName = event.title,
+                                location = locationContext,
+                                photoIndex = 2,
+                                modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(8.dp))
                             )
                         }
                     }

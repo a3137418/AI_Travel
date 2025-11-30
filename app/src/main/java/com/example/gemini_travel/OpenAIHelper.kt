@@ -276,15 +276,16 @@ object OpenAIHelper {
         return callOpenAI(prompt, temperature = 0.5f, maxTokens = 1000)
     }
     /**
-     * 5. 基於地點的推薦功能
-     * @param location 使用者目前的位置描述 (例如: "台北市信義區")
+     * 5. 基於地點與需求的推薦功能
+     * @param location 使用者目前的位置 (例如: "台北市信義區")
      * @param category 推薦類別 (spot, food, hotel)
+     * @param requirements 使用者的額外需求 (例如: "有素食", "適合親子")
      */
-    suspend fun recommendPlaces(location: String, category: String): List<Place> {
+    suspend fun recommendPlaces(location: String, category: String, requirements: String = ""): List<Place> {
         val categoryText = when (category) {
-            "food" -> "必吃美食餐廳、在地小吃"
-            "hotel" -> "推薦住宿、飯店、特色民宿"
-            else -> "熱門旅遊景點、私房秘境" // spot
+            "food" -> "美食餐廳、在地小吃"
+            "hotel" -> "住宿、飯店、民宿"
+            else -> "旅遊景點"
         }
 
         val typeEnumName = when (category) {
@@ -293,16 +294,23 @@ object OpenAIHelper {
             else -> "ATTRACTION"
         }
 
-        // ✅ 修改 Prompt：要求詳細介紹 + 英文關鍵字
+        // ✅ 根據有無需求調整 Prompt
+        val requirementPrompt = if (requirements.isNotBlank()) {
+            "使用者有以下特別需求，請務必優先推薦符合的項目：$requirements"
+        } else {
+            "無特別需求，請推薦最熱門或評價最高的項目。"
+        }
+
         val prompt = """
             我目前在「$location」。
             請推薦 6 個附近的「$categoryText」。
+            $requirementPrompt
             
             請嚴格遵守以下 JSON 格式回傳一個陣列（不要包含 Markdown 標記）：
             [
               {
                 "name": "地點名稱",
-                "description": "請提供約 80~100 字的詳細介紹，包含特色、歷史或必吃餐點。",
+                "description": "請提供約 80~100 字的詳細介紹，需包含為何符合使用者需求的理由。",
                 "rating": 4.5,
                 "location": "地址或區域",
                 "emoji": "代表該地點的 Emoji",
@@ -311,10 +319,9 @@ object OpenAIHelper {
             ]
         """.trimIndent()
 
-        val jsonString = callOpenAI(prompt, temperature = 0.7f, maxTokens = 2000)
+        val jsonString = callOpenAI(prompt, temperature = 0.7f, maxTokens = 3000)
 
-        // 簡單的錯誤防呆
-        if (jsonString.startsWith("錯誤") || jsonString.isBlank()) {
+        if (jsonString.isBlank() || jsonString.startsWith("錯誤")) {
             return emptyList()
         }
 
@@ -332,8 +339,9 @@ object OpenAIHelper {
                         type = try { PlaceType.valueOf(typeEnumName) } catch (e: Exception) { PlaceType.ATTRACTION },
                         rating = obj.optDouble("rating", 4.0),
                         location = obj.optString("location", location),
-                        description = obj.optString("description", "無描述"),
-                        imageEmoji = obj.optString("emoji", "📍")
+                        description = obj.optString("description", "暫無介紹"),
+                        imageEmoji = obj.optString("emoji", "📍"),
+                        photoKeywords = obj.optString("keywords", "travel,view")
                     )
                 )
             }

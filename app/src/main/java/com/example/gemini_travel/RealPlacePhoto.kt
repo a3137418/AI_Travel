@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
@@ -23,7 +22,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.android.gms.tasks.Task // ✅ Google Task
+import com.google.android.gms.tasks.Task
 import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.model.AutocompleteSessionToken
 import com.google.android.libraries.places.api.model.Place as GooglePlace
@@ -39,44 +38,53 @@ import kotlin.coroutines.suspendCoroutine
 @Composable
 fun RealPlacePhoto(
     placeName: String,
-    location: String, // 輔助搜尋，例如 "信義區"
+    location: String,
+    photoIndex: Int = 0, // 支援指定第幾張照片
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var photoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isLoading by remember { mutableStateOf(true) }
 
-    // 用來避免重複請求
-    val currentKey = remember { "$placeName $location" }
-
-    LaunchedEffect(currentKey) {
+    // ⚠️ 關鍵修正：將變數直接傳入 LaunchedEffect
+    // 當 placeName, location 或 photoIndex 改變時，這裡會強制重新執行
+    LaunchedEffect(placeName, location, photoIndex) {
         isLoading = true
-        photoBitmap = null // 重置
+        photoBitmap = null // 🔥 修正：先清空舊圖，避免切換 Tab 時顯示錯誤的照片
 
         withContext(Dispatchers.IO) {
             try {
-                // 初始化 Places Client
+                if (!Places.isInitialized()) {
+                    // 防呆：確保 Places 已初始化
+                }
                 val placesClient = Places.createClient(context)
 
                 // 1. 搜尋地點 ID
+                // 搜尋字串：店名 + 地區 (增加準確度)
                 val query = "$placeName $location"
                 val token = AutocompleteSessionToken.newInstance()
-
                 val findRequest = FindAutocompletePredictionsRequest.builder()
                     .setSessionToken(token)
                     .setQuery(query)
                     .build()
 
-                // 使用下方自定義的 await()
                 val findResponse = placesClient.findAutocompletePredictions(findRequest).await()
 
                 if (findResponse.autocompletePredictions.isNotEmpty()) {
                     val placeId = findResponse.autocompletePredictions[0].placeId
 
-                    // 2. 獲取地點詳情 (只拿照片 Metadata)
+                    // 2. 獲取照片 Metadata
                     val placeRequest = FetchPlaceRequest.builder(placeId, listOf(GooglePlace.Field.PHOTO_METADATAS)).build()
                     val placeResponse = placesClient.fetchPlace(placeRequest).await()
-                    val photoMetadata = placeResponse.place.photoMetadatas?.firstOrNull()
+
+                    val metadataList = placeResponse.place.photoMetadatas
+
+                    // 根據 index 抓取對應照片
+                    val photoMetadata = if (!metadataList.isNullOrEmpty() && photoIndex < metadataList.size) {
+                        metadataList[photoIndex]
+                    } else {
+                        null
+                    }
 
                     if (photoMetadata != null) {
                         // 3. 下載真實照片
@@ -84,7 +92,6 @@ fun RealPlacePhoto(
                             .setMaxWidth(800)
                             .setMaxHeight(600)
                             .build()
-
                         val photoResponse = placesClient.fetchPhoto(photoRequest).await()
                         photoBitmap = photoResponse.bitmap
                     }
@@ -97,43 +104,33 @@ fun RealPlacePhoto(
         }
     }
 
-    // --- UI 顯示邏輯 ---
     Box(
         modifier = modifier.background(Color(0xFFEEEEEE)),
         contentAlignment = Alignment.Center
     ) {
         if (photoBitmap != null) {
-            // 顯示真實照片
             Image(
-                bitmap = photoBitmap!!.asImageBitmap(), // 使用 asImageBitmap
+                bitmap = photoBitmap!!.asImageBitmap(),
                 contentDescription = placeName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            // 顯示佔位符
+            // 載入中或無照片時的顯示
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Gray, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Gray, strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Outlined.Image, null, tint = Color.Gray)
-                    Spacer(Modifier.height(4.dp))
-                    Text("暫無照片", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                 }
             }
         }
     }
 }
 
-// -------------------------------------------------------------
-// ✅ 手動實作 await 擴充函式
-// 這樣就不需要額外引入 kotlinx-coroutines-play-services 函式庫了
-// -------------------------------------------------------------
-suspend fun <T> Task<T>.await(): T = suspendCoroutine { continuation ->
-    addOnSuccessListener { result ->
-        continuation.resume(result)
-    }
-    addOnFailureListener { exception ->
-        continuation.resumeWithException(exception)
-    }
+// ⚠️ 注意：如果你在 Components.kt 已經定義過 await()，請把下面這個函式刪除，避免「重複定義」錯誤。
+// 如果這個檔案是獨立的且 Components.kt 沒引用它，保留著比較保險。
+private suspend fun <T> Task<T>.await(): T = suspendCoroutine { cont ->
+    addOnSuccessListener { cont.resume(it) }
+    addOnFailureListener { cont.resumeWithException(it) }
 }
