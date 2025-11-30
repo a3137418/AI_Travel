@@ -146,13 +146,15 @@ object OpenAIHelper {
     }
 
     // 1. 翻譯功能
-    suspend fun translate(text: String, targetLang: String = "日文"): String {
+    suspend fun translate(text: String, sourceLang: String, targetLang: String): String {
         val prompt = """
-            請將以下文字翻譯成$targetLang。
-            只需給出翻譯結果，不要包含發音或額外解釋。
-            文字：$text
+            請將以下這段 $sourceLang 文字翻譯成 $targetLang。
+            只需要給出翻譯後的結果，不要包含發音、羅馬拼音或任何額外解釋。
+            如果原文無法識別或無意義，請回傳「無法翻譯」。
+            
+            原文：$text
         """.trimIndent()
-
+        // 翻譯通常不需要太高的隨機性，temperature 設低一點比較準確
         return callOpenAI(prompt, temperature = 0.3f, maxTokens = 500)
     }
 
