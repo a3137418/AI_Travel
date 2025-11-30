@@ -6,9 +6,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-// ... (Trip, Ticket, TicketType, Expense, TripEvent, EventType, Place, PlaceType, WeatherInfo, PackingItem 保持不變) ...
-// (為節省篇幅，請保留上方原本的 Data Class，只修改下方的 UserProfile)
-
 data class Trip(
     val id: String = "",
     val name: String = "",
@@ -16,7 +13,8 @@ data class Trip(
     val days: Int = 0,
     val destination: String = "",
     val coverEmoji: String = "✈️",
-    val totalBudget: Double = 0.0
+    val totalBudget: Double = 0.0,
+    val customCoverUrl: String? = null
 ) {
     fun getStartDate(): Date? {
         return try {
@@ -61,10 +59,21 @@ data class TripEvent(
     val time: String = "",
     val title: String = "",
     val description: String = "",
-    val type: EventType = EventType.ATTRACTION
+    val type: EventType = EventType.ATTRACTION,
+    val customPhotoUrl: String? = null
 )
 
-enum class EventType { ATTRACTION, FOOD, TRANSPORT, HOTEL }
+// ✅ [修改] 豐富活動類型
+enum class EventType {
+    ATTRACTION, // 景點
+    FOOD,       // 美食
+    TRANSPORT,  // 交通
+    HOTEL,      // 住宿
+    SHOPPING,   // 購物 (新增)
+    ACTIVITY,   // 體驗 (新增)
+    REST,       // 休息 (新增)
+    OTHER       // 其他 (新增)
+}
 
 data class Place(
     val id: String = "",
@@ -74,7 +83,7 @@ data class Place(
     val location: String = "",
     val description: String = "",
     val imageEmoji: String = "",
-    val photoKeywords: String = "travel,view" // ✅ 新增：圖片搜尋關鍵字 (預設 travel)
+    val photoKeywords: String = "travel,view"
 )
 
 enum class PlaceType { RESTAURANT, ATTRACTION }
@@ -93,12 +102,11 @@ data class PackingItem(
     var isChecked: Boolean = false
 )
 
-// [修改] 擴充使用者資料模型
 data class UserProfile(
     var name: String = "Traveler",
     var email: String = "",
-    var homeCity: String = "台北",     // 新增：常用出發城市
-    var defaultCurrency: String = "TWD" // 新增：預設幣別
+    var homeCity: String = "台北",
+    var defaultCurrency: String = "TWD"
 )
 
 data class AIItinerary(
@@ -118,4 +126,3 @@ data class AIEvent(
     val description: String,
     val type: String
 )
-

@@ -182,6 +182,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1") // 如果還沒加
     implementation(libs.androidx.compose.runtime)
+    // ✅ 新增：Firebase Storage (用於上傳圖片)
+    implementation("com.google.firebase:firebase-storage-ktx")
     // Testing
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
