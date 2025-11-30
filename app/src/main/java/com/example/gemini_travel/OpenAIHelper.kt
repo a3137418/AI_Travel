@@ -10,6 +10,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 /**
  * Azure OpenAI GPT-4o API Helper
@@ -160,12 +161,16 @@ object OpenAIHelper {
         destination: String,
         days: Int,
         budget: Float,
-        style: String
+        style: String,
+        extraRequirements: String // 新增：額外需求
     ): AIItinerary? {
         val prompt = """
             請為我規劃一個 $destination 的 $days 天旅行，預算約台幣 ${budget.toInt()} 元，風格：$style。
             
-            請嚴格遵守以下 JSON 格式回傳（不要包含 Markdown ```json 標記）：
+            使用者有以下特別需求，請務必包含在行程中：
+            $extraRequirements
+            
+            請嚴格遵守以下 JSON 格式回傳（不要包含 Markdown ```json 標記，只回傳純 JSON）：
             {
               "tripName": "充滿創意的行程標題",
               "description": "約50字的行程總結與預算建議",
@@ -178,16 +183,16 @@ object OpenAIHelper {
                     { "time": "12:00", "title": "餐廳名稱", "description": "說明", "type": "FOOD" },
                     { "time": "14:00", "title": "飯店名稱", "description": "入住", "type": "HOTEL" }
                   ]
-                },
-                { "day": 2, "events": [] }
+                }
               ]
             }
             注意：type 只能是 ATTRACTION, FOOD, TRANSPORT, HOTEL 其中之一。
         """.trimIndent()
 
         val jsonString = callOpenAI(prompt, temperature = 0.7f, maxTokens = 3000)
-
-        if (jsonString.isBlank()) return null
+        if (jsonString.isBlank() || jsonString.startsWith("錯誤") || jsonString.startsWith("連線錯誤")) {
+            return null
+        }
 
         return try {
             // 清理 Markdown 標記 (有些模型會習慣加 ```json)
@@ -226,6 +231,116 @@ object OpenAIHelper {
         } catch (e: Exception) {
             Log.e("OpenAI", "Parsing Error: ${e.message}")
             null
+        }
+    }
+
+    // 3. [新增] 交通查詢功能
+    suspend fun queryTransportation(origin: String, destination: String, date: String): String {
+        val prompt = """
+            我想查詢交通方式：
+            從：$origin
+            到：$destination
+            出發時間：$date (如果未填則假設為近期)
+            
+            請列出 2-3 種推薦的交通方式（例如：新幹線、飛機、巴士、電車）。
+            
+            每種方式請包含：
+            1. 【方式名稱】（如 JR 新幹線）
+            2. 預估時間
+            3. 預估費用（當地貨幣）
+            4. 優缺點簡評
+            
+            請用繁體中文回答，格式清晰易讀，不要使用 Markdown 程式碼區塊。
+        """.trimIndent()
+
+        return callOpenAI(prompt, temperature = 0.5f, maxTokens = 1500)
+    }
+
+    // 4. [新增] 航班資訊查詢功能
+    suspend fun queryFlightInfo(airline: String, flightNumber: String): String {
+        val prompt = """
+            請幫我查詢航班資訊：
+            航空公司/路線：$airline
+            班次/航班號碼：$flightNumber
+            
+            請提供以下資訊（如果無法查詢到即時動態，請提供表定的一般資訊）：
+            1. 起飛機場 與 抵達機場
+            2. 表定起飛時間 與 抵達時間
+            3. 航廈資訊 (Terminal)
+            4. 飛行時間長度
+            5. 機型 (若有資料)
+            
+            請用繁體中文回答，格式清晰易讀，不要使用 Markdown 程式碼區塊。
+        """.trimIndent()
+
+        return callOpenAI(prompt, temperature = 0.5f, maxTokens = 1000)
+    }
+    /**
+     * 5. 基於地點的推薦功能
+     * @param location 使用者目前的位置描述 (例如: "台北市信義區")
+     * @param category 推薦類別 (spot, food, hotel)
+     */
+    suspend fun recommendPlaces(location: String, category: String): List<Place> {
+        val categoryText = when (category) {
+            "food" -> "必吃美食餐廳、在地小吃"
+            "hotel" -> "推薦住宿、飯店、特色民宿"
+            else -> "熱門旅遊景點、私房秘境" // spot
+        }
+
+        val typeEnumName = when (category) {
+            "food" -> "RESTAURANT"
+            "hotel" -> "HOTEL"
+            else -> "ATTRACTION"
+        }
+
+        // ✅ 修改 Prompt：要求詳細介紹 + 英文關鍵字
+        val prompt = """
+            我目前在「$location」。
+            請推薦 6 個附近的「$categoryText」。
+            
+            請嚴格遵守以下 JSON 格式回傳一個陣列（不要包含 Markdown 標記）：
+            [
+              {
+                "name": "地點名稱",
+                "description": "請提供約 80~100 字的詳細介紹，包含特色、歷史或必吃餐點。",
+                "rating": 4.5,
+                "location": "地址或區域",
+                "emoji": "代表該地點的 Emoji",
+                "keywords": "3個英文關鍵字，用逗號分隔，用於搜尋圖片 (例如: 'tokyo,temple,red')"
+              }
+            ]
+        """.trimIndent()
+
+        val jsonString = callOpenAI(prompt, temperature = 0.7f, maxTokens = 2000)
+
+        // 簡單的錯誤防呆
+        if (jsonString.startsWith("錯誤") || jsonString.isBlank()) {
+            return emptyList()
+        }
+
+        return try {
+            val cleanJson = jsonString.replace("```json", "").replace("```", "").trim()
+            val jsonArray = JSONArray(cleanJson)
+            val places = mutableListOf<Place>()
+
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                places.add(
+                    Place(
+                        id = UUID.randomUUID().toString(),
+                        name = obj.optString("name", "未命名"),
+                        type = try { PlaceType.valueOf(typeEnumName) } catch (e: Exception) { PlaceType.ATTRACTION },
+                        rating = obj.optDouble("rating", 4.0),
+                        location = obj.optString("location", location),
+                        description = obj.optString("description", "無描述"),
+                        imageEmoji = obj.optString("emoji", "📍")
+                    )
+                )
+            }
+            places
+        } catch (e: Exception) {
+            Log.e("OpenAI", "Recommend Parse Error: ${e.message}")
+            emptyList()
         }
     }
 }

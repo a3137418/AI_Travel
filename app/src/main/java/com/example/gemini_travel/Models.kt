@@ -6,8 +6,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-// ... (保留原本的 Trip, Ticket, Expense 等類別，不要刪除) ...
-// 請將以下 AI 相關的新模型加入到檔案末尾
+// ... (Trip, Ticket, TicketType, Expense, TripEvent, EventType, Place, PlaceType, WeatherInfo, PackingItem 保持不變) ...
+// (為節省篇幅，請保留上方原本的 Data Class，只修改下方的 UserProfile)
 
 data class Trip(
     val id: String = "",
@@ -37,7 +37,9 @@ data class Ticket(
     val date: String = "",
     val provider: String = "",
     val isExpired: Boolean = false,
-    val seat: String = "尚未劃位"
+    val seat: String = "尚未劃位",
+    val price: Double = 0.0,
+    val currency: String = "TWD"
 )
 
 enum class TicketType { FLIGHT, TRAIN, BUS }
@@ -71,7 +73,8 @@ data class Place(
     val rating: Double = 0.0,
     val location: String = "",
     val description: String = "",
-    val imageEmoji: String = ""
+    val imageEmoji: String = "",
+    val photoKeywords: String = "travel,view" // ✅ 新增：圖片搜尋關鍵字 (預設 travel)
 )
 
 enum class PlaceType { RESTAURANT, ATTRACTION }
@@ -90,12 +93,14 @@ data class PackingItem(
     var isChecked: Boolean = false
 )
 
+// [修改] 擴充使用者資料模型
 data class UserProfile(
     var name: String = "Traveler",
-    var email: String = ""
+    var email: String = "",
+    var homeCity: String = "台北",     // 新增：常用出發城市
+    var defaultCurrency: String = "TWD" // 新增：預設幣別
 )
 
-// --- 新增：AI 回傳資料結構 ---
 data class AIItinerary(
     val tripName: String,
     val description: String,
@@ -111,5 +116,6 @@ data class AIEvent(
     val time: String,
     val title: String,
     val description: String,
-    val type: String // 對應 EventType 的字串 (ATTRACTION, FOOD, TRANSPORT, HOTEL)
+    val type: String
 )
+

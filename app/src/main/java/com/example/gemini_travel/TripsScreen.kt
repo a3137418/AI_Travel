@@ -1,9 +1,10 @@
 package com.example.gemini_travel
 
+import android.app.DatePickerDialog
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border // FIX: 已加入
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,9 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -51,7 +56,17 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
 
     if (showFormDialog) {
         TripFormDialog(null, { showFormDialog = false }) { name, dest, days, range, budget, emoji ->
-            MockData.addTrip(Trip(UUID.randomUUID().toString(), name, range, days, dest, emoji, budget))
+            MockData.addTrip(
+                Trip(
+                    id = UUID.randomUUID().toString(),
+                    name = name,
+                    dateRange = range,
+                    days = days,
+                    destination = dest,
+                    coverEmoji = emoji,
+                    totalBudget = budget
+                )
+            )
             showFormDialog = false
         }
     }
@@ -73,8 +88,9 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
             }
 
             if (selectedTab == 0) {
+                // --- 列表模式 ---
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 80.dp, top = 16.dp, start = 16.dp, end = 16.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp, top = 16.dp, start = 16.dp, end = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
@@ -84,24 +100,18 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                             leadingIcon = { Icon(Icons.Outlined.Search, null) },
                             modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(24.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White, // FIX
-                                unfocusedContainerColor = Color.White // FIX
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
                             )
                         )
                     }
-                    item {
-                        JapaneseCard(onClick = { showFormDialog = true }) {
-                            Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Add, null, tint = JapaneseColor.Primary)
-                                Text(" 規劃新行程", color = JapaneseColor.Primary, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
+
                     items(filteredTrips) { trip ->
                         TripItem(trip, onClick = { onTripClick(trip.id) })
                     }
                 }
             } else {
+                // --- 月曆模式 ---
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -133,8 +143,10 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                             }
                         }
                     }
+
                     Spacer(Modifier.height(16.dp))
                     Text("本月行程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
                     val tripsInMonth = MockData.trips.filter { trip ->
                         val start = trip.getStartDate()
                         if (start != null) {
@@ -142,6 +154,7 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                             YearMonth.from(startDate) == currentMonth
                         } else false
                     }
+
                     if (tripsInMonth.isEmpty()) {
                         Text("本月無出發行程", color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
                     } else {
@@ -154,13 +167,16 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
             }
         }
 
+        // 右下角 FAB (新增行程)
         FloatingActionButton(
             onClick = { showFormDialog = true },
             containerColor = JapaneseColor.Accent,
             contentColor = Color.White,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(24.dp)
         ) {
-            Icon(Icons.Filled.Add, "Add Trip")
+            Icon(Icons.Filled.Add, contentDescription = "新增行程")
         }
     }
 }
@@ -177,32 +193,67 @@ fun TripFormDialog(
     var budgetStr by remember { mutableStateOf(initialTrip?.totalBudget?.toInt()?.toString() ?: "") }
     var selectedEmoji by remember { mutableStateOf(initialTrip?.coverEmoji ?: "✈️") }
 
-    var showDatePicker by remember { mutableStateOf(false) }
-    val dateRangePickerState = rememberDateRangePickerState()
-    var dateRangeStr by remember { mutableStateOf(initialTrip?.dateRange ?: "") }
-    var days by remember { mutableIntStateOf(initialTrip?.days ?: 1) }
+    // 日期狀態 (LocalDate)
+    var startDate by remember { mutableStateOf<LocalDate?>(null) }
+    var endDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val emojis = listOf("✈️", "🚄", "🚗", "🏝️", "🏔️", "🎡", "🍜", "🛍️")
+    val formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd")
 
-    LaunchedEffect(dateRangePickerState.selectedStartDateMillis, dateRangePickerState.selectedEndDateMillis) {
-        val start = dateRangePickerState.selectedStartDateMillis
-        val end = dateRangePickerState.selectedEndDateMillis
-        if (start != null && end != null) {
-            val formatter = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault())
-            dateRangeStr = "${formatter.format(Date(start))} - ${formatter.format(Date(end))}"
-            val diff = end - start
-            days = (diff / (1000 * 60 * 60 * 24)).toInt() + 1
+    val context = LocalContext.current
+    val calendar = Calendar.getInstance()
+
+    LaunchedEffect(initialTrip) {
+        val range = initialTrip?.dateRange
+        if (!range.isNullOrBlank()) {
+            val delimiters = listOf("~", "-", "－", "—", "至")
+            val delim = delimiters.firstOrNull { range.contains(it) }
+            if (delim != null) {
+                val parts = range.split(delim).map { it.trim() }
+                startDate = runCatching { LocalDate.parse(parts.getOrNull(0), formatter) }.getOrNull()
+                endDate = runCatching { LocalDate.parse(parts.getOrNull(1), formatter) }.getOrNull() ?: startDate
+            }
         }
     }
 
-    if (showDatePicker) {
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = { TextButton({ showDatePicker = false }) { Text("確定") } },
-            dismissButton = { TextButton({ showDatePicker = false }) { Text("取消") } }
-        ) {
-            DateRangePicker(dateRangePickerState, title = { Text("選擇行程日期", Modifier.padding(16.dp)) })
+    val days = remember(startDate, endDate) {
+        if (startDate != null && endDate != null) {
+            (ChronoUnit.DAYS.between(startDate, endDate).toInt() + 1).coerceAtLeast(1)
+        } else {
+            initialTrip?.days ?: 1
         }
+    }
+
+    val dateRangeDisplay = remember(startDate, endDate) {
+        if (startDate != null && endDate != null) {
+            "${startDate!!.format(formatter)} ~ ${endDate!!.format(formatter)}"
+        } else {
+            ""
+        }
+    }
+
+    fun showDateRangePicker() {
+        DatePickerDialog(
+            context,
+            { _, startYear, startMonth, startDay ->
+                val start = LocalDate.of(startYear, startMonth + 1, startDay)
+                DatePickerDialog(
+                    context,
+                    { _, endYear, endMonth, endDay ->
+                        val end = LocalDate.of(endYear, endMonth + 1, endDay)
+                        if (end.isBefore(start)) {
+                            startDate = end; endDate = start
+                        } else {
+                            startDate = start; endDate = end
+                        }
+                    },
+                    startYear, startMonth, startDay
+                ).show()
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        ).show()
     }
 
     AlertDialog(
@@ -218,7 +269,7 @@ fun TripFormDialog(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(if (selectedEmoji == emoji) JapaneseColor.Accent.copy(alpha = 0.2f) else Color.Transparent)
-                                .border(1.dp, if (selectedEmoji == emoji) JapaneseColor.Accent else Color.Transparent, CircleShape) // FIX: border used here
+                                .border(1.dp, if (selectedEmoji == emoji) JapaneseColor.Accent else Color.Transparent, CircleShape)
                                 .clickable { selectedEmoji = emoji },
                             contentAlignment = Alignment.Center
                         ) {
@@ -231,11 +282,7 @@ fun TripFormDialog(
                     name, { name = it },
                     label = { Text("行程名稱") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = JapaneseColor.Primary,
-                        focusedContainerColor = Color.White, // FIX
-                        unfocusedContainerColor = Color.White // FIX
-                    )
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -243,37 +290,28 @@ fun TripFormDialog(
                         destination, { destination = it },
                         label = { Text("目的地") },
                         singleLine = true, modifier = Modifier.weight(1f),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = JapaneseColor.Primary,
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
-                        )
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
                     )
                     OutlinedTextField(
                         days.toString(), {},
                         label = { Text("天數") },
                         readOnly = true, modifier = Modifier.weight(0.6f),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = JapaneseColor.Primary,
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
-                        )
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
                     )
                 }
 
-                OutlinedTextField(
-                    dateRangeStr,
-                    {},
-                    label = { Text("日期範圍") },
-                    readOnly = true,
-                    trailingIcon = { Icon(Icons.Outlined.CalendarMonth, null) },
-                    modifier = Modifier.fillMaxWidth().clickable { showDatePicker = true },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = JapaneseColor.Primary,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = dateRangeDisplay,
+                        onValueChange = {},
+                        label = { Text("日期範圍") },
+                        readOnly = true,
+                        trailingIcon = { Icon(Icons.Outlined.CalendarMonth, null) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
                     )
-                )
+                    Box(modifier = Modifier.matchParentSize().clickable { showDateRangePicker() })
+                }
 
                 OutlinedTextField(
                     budgetStr,
@@ -282,19 +320,15 @@ fun TripFormDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = JapaneseColor.Primary,
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White
-                    )
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White)
                 )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isNotEmpty() && dateRangeStr.isNotEmpty()) {
-                        onConfirm(name, destination, days, dateRangeStr, budgetStr.toDoubleOrNull() ?: 0.0, selectedEmoji)
+                    if (name.isNotEmpty() && dateRangeDisplay.isNotEmpty()) {
+                        onConfirm(name, destination, days, dateRangeDisplay, budgetStr.toDoubleOrNull() ?: 0.0, selectedEmoji)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
@@ -306,9 +340,69 @@ fun TripFormDialog(
     )
 }
 
-// ... TripItem (Keep as is) ...
+// 智慧判斷目的地並回傳對應的圖示
+fun getDestinationIcon(destination: String): String {
+    val lower = destination.lowercase(Locale.getDefault())
+    return when {
+        // 日本
+        lower.contains("日") || lower.contains("jp") || lower.contains("japan") ||
+                lower.contains("東京") || lower.contains("tokyo") ||
+                lower.contains("大阪") || lower.contains("osaka") ||
+                lower.contains("京都") || lower.contains("kyoto") ||
+                lower.contains("北海道") || lower.contains("沖繩") -> "🇯🇵"
+
+        // 台灣
+        lower.contains("台") || lower.contains("tw") || lower.contains("taiwan") ||
+                lower.contains("taipei") || lower.contains("kaohsiung") -> "🇹🇼"
+
+        // 美國
+        lower.contains("美") || lower.contains("us") || lower.contains("usa") ||
+                lower.contains("new york") || lower.contains("ny") || lower.contains("la") -> "🇺🇸"
+
+        // 韓國
+        lower.contains("韓") || lower.contains("kr") || lower.contains("korea") ||
+                lower.contains("首爾") || lower.contains("seoul") -> "🇰🇷"
+
+        // 中國
+        lower.contains("中") || lower.contains("cn") || lower.contains("china") ||
+                lower.contains("上海") || lower.contains("北京") -> "🇨🇳"
+
+        // 香港
+        lower.contains("港") || lower.contains("hk") || lower.contains("hong kong") -> "🇭🇰"
+
+        // 泰國
+        lower.contains("泰") || lower.contains("th") || lower.contains("thailand") ||
+                lower.contains("曼谷") || lower.contains("bangkok") -> "🇹🇭"
+
+        // 英國
+        lower.contains("英") || lower.contains("uk") || lower.contains("london") -> "🇬🇧"
+
+        // 法國
+        lower.contains("法") || lower.contains("fr") || lower.contains("france") ||
+                lower.contains("paris") -> "🇫🇷"
+
+        // 澳洲
+        lower.contains("澳") || lower.contains("au") || lower.contains("australia") ||
+                lower.contains("sydney") -> "🇦🇺"
+
+        // 新加坡
+        lower.contains("新") || lower.contains("sg") || lower.contains("singapore") -> "🇸🇬"
+
+        // 越南
+        lower.contains("越") || lower.contains("vn") || lower.contains("vietnam") -> "🇻🇳"
+
+        else -> "✈️" // 預設
+    }
+}
+
 @Composable
 fun TripItem(trip: Trip, onClick: () -> Unit) {
+    // 智慧判斷：如果目的地有對應的國旗，優先顯示國旗；否則顯示使用者選的 Emoji
+    val displayIcon = remember(trip.destination, trip.coverEmoji) {
+        val flag = getDestinationIcon(trip.destination)
+        if (flag != "✈️") flag else trip.coverEmoji
+    }
+
     JapaneseCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -318,7 +412,7 @@ fun TripItem(trip: Trip, onClick: () -> Unit) {
                     .background(Color(0xFFEEEEEE)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(trip.coverEmoji, fontSize = 28.sp)
+                Text(displayIcon, fontSize = 28.sp)
             }
             Spacer(Modifier.width(16.dp))
             Column {

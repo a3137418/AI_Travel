@@ -141,7 +141,7 @@ fun TranslationScreen(onBackClick: () -> Unit) {
                 if (isTranslating) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Gemini 思考中...")
+                    Text("AI 思考中...")
                 } else {
                     Icon(Icons.Filled.Translate, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
@@ -153,7 +153,7 @@ fun TranslationScreen(onBackClick: () -> Unit) {
             if (outputText.isNotEmpty()) {
                 JapaneseCard {
                     Column(Modifier.fillMaxWidth()) {
-                        Text("Gemini 翻譯結果 ($targetLang)", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
+                        Text("AI 翻譯結果 ($targetLang)", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
                         Spacer(Modifier.height(8.dp))
                         Text(outputText, style = MaterialTheme.typography.headlineSmall, color = JapaneseColor.Primary)
                         Spacer(Modifier.height(8.dp))

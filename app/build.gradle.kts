@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // 1. 讀取 local.properties 的邏輯
@@ -15,6 +16,7 @@ if (localPropertiesFile.exists()) {
 }
 // 取得 Key，如果沒找到則設為空字串 (避免編譯錯誤)
 val openAiApiKey = localProperties.getProperty("OPENAI_API_KEY") ?: ""
+val mapsapikey = localProperties.getProperty("MAPS_API_KEY") ?: ""
 
 
 // ✅ 強制解析策略
@@ -48,6 +50,7 @@ android {
         // 這樣在 Kotlin 程式碼中就可以透過 BuildConfig.OPENAI_API_KEY 存取
         // ✅ 正確的寫法
         buildConfigField("String", "OPENAI_API_KEY", "\"$openAiApiKey\"")
+        buildConfigField("String", "MAPS_API_KEY", "\"$mapsapikey\"")
     }
 
     buildTypes {
@@ -126,6 +129,8 @@ dependencies {
     implementation("com.google.ai.client.generativeai:generativeai:0.9.0") {
         exclude(group = "com.google.protobuf", module = "protobuf-java")
     }
+    // 🔴 新增：Google Location Services (用於 GPS 定位)
+    implementation("com.google.android.gms:play-services-location:21.0.1")
 
     // ✅ Ktor 客戶端 (用於呼叫 Azure API)
     implementation("io.ktor:ktor-client-android:2.3.7")
@@ -162,7 +167,18 @@ dependencies {
 
     // ✅ Multidex
     implementation("androidx.multidex:multidex:2.0.1")
-
+    // Google Maps Compose (地圖元件)
+    implementation("com.google.maps.android:maps-compose:4.3.3")
+    // Google Play Services Maps (底層服務)
+    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    // ✅ 新增：Coil (用於載入網路圖片)
+    implementation("io.coil-kt:coil-compose:2.6.0")
+    // ✅ Google Places SDK (用於搜尋地點與獲取照片)
+    implementation("com.google.android.libraries.places:places:3.3.0")
+    // ✅ 加入這行：讓 Google Task (Firebase/Maps/Places) 支援 await()
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1") // 如果還沒加
+    implementation(libs.androidx.compose.runtime)
     // Testing
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
@@ -171,4 +187,5 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
 }

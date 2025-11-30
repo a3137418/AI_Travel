@@ -10,14 +10,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.graphics.Color // Ensure Color is imported
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -29,10 +28,11 @@ import com.example.gemini_travel.OpenAIHelper
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AIPlannerInputScreen(onStartPlanning: (String, Int, Float) -> Unit, onBackClick: () -> Unit) {
+fun AIPlannerInputScreen(onStartPlanning: (String, Int, Float, String) -> Unit, onBackClick: () -> Unit) { // 修改 callback 簽名
     var destination by remember { mutableStateOf("") }
     var daysStr by remember { mutableStateOf("5") }
     var budgetStr by remember { mutableStateOf("50000") }
+    var extraRequirements by remember { mutableStateOf("") } // 新增狀態
     val travelStyles = listOf("放鬆", "緊湊", "美食", "購物", "親子", "文化")
     var selectedStyles by remember { mutableStateOf(setOf<String>()) }
 
@@ -43,6 +43,15 @@ fun AIPlannerInputScreen(onStartPlanning: (String, Int, Float) -> Unit, onBackCl
             OutlinedTextField(daysStr, { if (it.all { c -> c.isDigit() }) daysStr = it }, label = { Text("天數") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
             OutlinedTextField(budgetStr, { if (it.all { c -> c.isDigit() }) budgetStr = it }, label = { Text("預算 (TWD)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
 
+            // 新增：額外需求輸入框
+            OutlinedTextField(
+                value = extraRequirements,
+                onValueChange = { extraRequirements = it },
+                label = { Text("額外需求 (例如：一定要去富士山、不吃生食...)") },
+                modifier = Modifier.fillMaxWidth().height(100.dp),
+                maxLines = 3
+            )
+
             Text("旅遊風格", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 travelStyles.forEach { style ->
@@ -50,7 +59,7 @@ fun AIPlannerInputScreen(onStartPlanning: (String, Int, Float) -> Unit, onBackCl
                 }
             }
             Spacer(Modifier.height(24.dp))
-            Button({ if (destination.isNotEmpty() && daysStr.isNotEmpty()) onStartPlanning(destination, daysStr.toInt(), budgetStr.toFloatOrNull() ?: 0f) }, Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) {
+            Button({ if (destination.isNotEmpty() && daysStr.isNotEmpty()) onStartPlanning(destination, daysStr.toInt(), budgetStr.toFloatOrNull() ?: 0f, extraRequirements) }, Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) {
                 Icon(Icons.Filled.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text("開始生成行程")
             }
         }
@@ -74,7 +83,7 @@ fun AIPlannerLoadingScreen(destination: String, onFinished: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AIPlannerResultScreen(destination: String, days: Int, budget: Double, onBackClick: () -> Unit, onSaveClick: (Trip) -> Unit) {
+fun AIPlannerResultScreen(destination: String, days: Int, budget: Double, extraRequirements: String, onBackClick: () -> Unit, onSaveClick: (Trip) -> Unit) {
     var aiItinerary by remember { mutableStateOf<AIItinerary?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf("") }
@@ -82,7 +91,7 @@ fun AIPlannerResultScreen(destination: String, days: Int, budget: Double, onBack
 
     LaunchedEffect(Unit) {
         scope.launch {
-            val result = OpenAIHelper.planTrip(destination, days, budget.toFloat(), "綜合風格")
+            val result = OpenAIHelper.planTrip(destination, days, budget.toFloat(), "綜合風格", extraRequirements) // 傳入 extraRequirements
             if (result != null) {
                 aiItinerary = result
             } else {
@@ -98,44 +107,17 @@ fun AIPlannerResultScreen(destination: String, days: Int, budget: Double, onBack
         topBar = { TopAppBar(title = { Text("規劃結果") }, navigationIcon = { IconButton(onBackClick) { Icon(Icons.Filled.ArrowBack, "Back") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = JapaneseColor.Surface)) },
         bottomBar = {
             if (!isLoading && aiItinerary != null) {
-                Button(
-                    onClick = {
-                        // 1. 建立 Trip 物件
-                        val tripId = UUID.randomUUID().toString()
-                        val newTrip = Trip(
-                            id = tripId,
-                            name = aiItinerary!!.tripName,
-                            dateRange = "$today 起",
-                            days = days,
-                            destination = destination,
-                            coverEmoji = "🤖",
-                            totalBudget = budget
-                        )
-                        onSaveClick(newTrip) // 儲存 Trip
-
-                        // 2. 儲存所有 Events 到 MockData (Firestore)
-                        aiItinerary!!.dailyPlans.forEach { dayPlan ->
-                            dayPlan.events.forEach { event ->
-                                val typeEnum = try {
-                                    EventType.valueOf(event.type.uppercase())
-                                } catch (e: Exception) { EventType.ATTRACTION }
-
-                                val newEvent = TripEvent(
-                                    id = UUID.randomUUID().toString(),
-                                    tripId = tripId,
-                                    day = dayPlan.day,
-                                    time = event.time,
-                                    title = event.title,
-                                    description = event.description,
-                                    type = typeEnum
-                                )
-                                MockData.addTripEvent(newEvent)
-                            }
+                Button({
+                    val tripId = UUID.randomUUID().toString()
+                    val newTrip = Trip(id = tripId, name = aiItinerary!!.tripName, dateRange = "$today 起", days = days, destination = destination, coverEmoji = "🤖", totalBudget = budget)
+                    onSaveClick(newTrip)
+                    aiItinerary!!.dailyPlans.forEach { dayPlan ->
+                        dayPlan.events.forEach { event ->
+                            val typeEnum = try { EventType.valueOf(event.type.uppercase()) } catch (e: Exception) { EventType.ATTRACTION }
+                            MockData.addTripEvent(TripEvent(id = UUID.randomUUID().toString(), tripId = tripId, day = dayPlan.day, time = event.time, title = event.title, description = event.description, type = typeEnum))
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
-                ) { Text("儲存此行程") }
+                    }
+                }, Modifier.fillMaxWidth().padding(16.dp), colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) { Text("儲存此行程") }
             }
         }
     ) { padding ->
@@ -143,40 +125,28 @@ fun AIPlannerResultScreen(destination: String, days: Int, budget: Double, onBack
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxSize().height(400.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = JapaneseColor.Accent)
-                        Spacer(Modifier.height(16.dp))
-                        Text("GPT-4o 正在思考中...", color = JapaneseColor.TextSecondary)
+                        CircularProgressIndicator(color = JapaneseColor.Accent); Spacer(Modifier.height(16.dp)); Text("GPT-4o 正在思考中...", color = JapaneseColor.TextSecondary)
                     }
                 }
             } else if (errorMsg.isNotEmpty()) {
-                Text(errorMsg, color = Color.Red, modifier = Modifier.align(Alignment.CenterHorizontally))
-                Button(onClick = onBackClick, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("返回") }
+                Text(errorMsg, color = Color.Red, modifier = Modifier.align(Alignment.CenterHorizontally)); Button(onClick = onBackClick, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("返回") }
             } else {
-                // 顯示 AI 產生的結果
                 aiItinerary?.let { itinerary ->
                     JapaneseCard {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                            Text("🎉 行程生成完畢！", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = JapaneseColor.Accent)
-                            Spacer(Modifier.height(8.dp))
-                            Text(itinerary.tripName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
+                            Text("🎉 行程生成完畢！", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = JapaneseColor.Accent); Spacer(Modifier.height(8.dp))
+                            Text(itinerary.tripName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp))
                             Text(itinerary.description, style = MaterialTheme.typography.bodyMedium, color = JapaneseColor.TextSecondary)
                         }
                     }
-
                     Text("每日行程預覽", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
-                    // 顯示每日行程列表 (因為在 Scrollable Column 中，使用 forEach 而非 LazyColumn)
                     itinerary.dailyPlans.forEach { plan ->
                         Text("第 ${plan.day} 天", style = MaterialTheme.typography.titleSmall, color = JapaneseColor.Primary, fontWeight = FontWeight.Bold)
                         plan.events.forEach { event ->
                             JapaneseCard {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(event.time, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary, modifier = Modifier.width(50.dp))
-                                    Column {
-                                        Text(event.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                                        if(event.description.isNotEmpty()) Text(event.description, style = MaterialTheme.typography.bodySmall, color = JapaneseColor.TextSecondary)
-                                    }
+                                    Column { Text(event.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold); if(event.description.isNotEmpty()) Text(event.description, style = MaterialTheme.typography.bodySmall, color = JapaneseColor.TextSecondary) }
                                 }
                             }
                         }

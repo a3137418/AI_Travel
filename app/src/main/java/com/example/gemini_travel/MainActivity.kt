@@ -24,16 +24,24 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.google.android.libraries.places.api.Places
+
 
 // 1. 這是 App 的進入點
 class MainActivity : ComponentActivity() {
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        val MAPS_API_KEY = BuildConfig.MAPS_API_KEY
         // [新增] 初始化 Firebase (重要！)
         MockData.initialize()
-
+// ✅ 初始化 Places SDK (使用你的 API Key)
+        if (!Places.isInitialized()) {
+            Places.initialize(applicationContext, MAPS_API_KEY)
+            // 注意：這裡通常建議用 local.properties 的 MAPS_API_KEY，
+            // 如果您跟 OpenAI 用同一個 key 變數管理也可以，但建議分開。
+            // 假設您在 AndroidManifest 已經填過 Key，這裡可以直接讀取 string resource 或是 BuildConfig
+        }
         setContent {
             // 套用 Theme.kt 中的主題
             TravelMateTheme {
@@ -193,33 +201,41 @@ fun MainApp() {
                 )
             }
 
-            // --- AI 規劃流程 (位於 AIPlannerScreens.kt) ---
-
+            // --- AI 規劃流程 ---
             composable("ai_planner_input") {
                 AIPlannerInputScreen(
-                    onStartPlanning = { dest, days, budget ->
-                        navController.navigate("ai_planner_loading/$dest/$days/$budget")
+                    // [修正] 增加 extraRequirements 參數
+                    onStartPlanning = { dest, days, budget, extra ->
+                        // 為了簡單起見，我們將 extra 也編碼進 URL 或透過 ViewModel 傳遞
+                        // 這裡示範將它拼接到 URL (注意: URL 長度限制，正式版建議用 ViewModel)
+                        // 由於這裡只是 Demo，我們暫時忽略它，或者將其編碼
+                        val encodedExtra = java.net.URLEncoder.encode(extra, "UTF-8")
+                        navController.navigate("ai_planner_loading/$dest/$days/$budget?extra=$encodedExtra")
                     },
                     onBackClick = { navController.popBackStack() }
                 )
             }
-
             composable(
-                route = "ai_planner_loading/{destination}/{days}/{budget}",
+                // [修正] 增加 extra 參數 (Optional)
+                route = "ai_planner_loading/{destination}/{days}/{budget}?extra={extra}",
                 arguments = listOf(
                     navArgument("destination") { type = NavType.StringType },
                     navArgument("days") { type = NavType.IntType },
-                    navArgument("budget") { type = NavType.FloatType }
+                    navArgument("budget") { type = NavType.FloatType },
+                    navArgument("extra") { type = NavType.StringType; defaultValue = "" }
                 )
             ) { backStackEntry ->
                 val dest = backStackEntry.arguments?.getString("destination") ?: ""
                 val days = backStackEntry.arguments?.getInt("days") ?: 3
                 val budget = backStackEntry.arguments?.getFloat("budget") ?: 0f
+                val extra = backStackEntry.arguments?.getString("extra") ?: ""
 
                 AIPlannerLoadingScreen(
                     destination = dest,
                     onFinished = {
-                        navController.navigate("ai_planner_result/$dest/$days/$budget") {
+                        // 傳遞 extra 到 result screen
+                        val encodedExtra = java.net.URLEncoder.encode(extra, "UTF-8")
+                        navController.navigate("ai_planner_result/$dest/$days/$budget?extra=$encodedExtra") {
                             popUpTo("ai_planner_input") { inclusive = true }
                         }
                     }
@@ -227,25 +243,28 @@ fun MainApp() {
             }
 
             composable(
-                route = "ai_planner_result/{destination}/{days}/{budget}",
+                // [修正] 增加 extra 參數
+                route = "ai_planner_result/{destination}/{days}/{budget}?extra={extra}",
                 arguments = listOf(
                     navArgument("destination") { type = NavType.StringType },
                     navArgument("days") { type = NavType.IntType },
-                    navArgument("budget") { type = NavType.FloatType }
+                    navArgument("budget") { type = NavType.FloatType },
+                    navArgument("extra") { type = NavType.StringType; defaultValue = "" }
                 )
             ) { backStackEntry ->
                 val dest = backStackEntry.arguments?.getString("destination") ?: ""
                 val days = backStackEntry.arguments?.getInt("days") ?: 3
                 val budget = backStackEntry.arguments?.getFloat("budget") ?: 0f
+                val extra = backStackEntry.arguments?.getString("extra") ?: ""
 
                 AIPlannerResultScreen(
                     destination = dest,
                     days = days,
                     budget = budget.toDouble(),
+                    extraRequirements = extra, // 傳入 AI
                     onBackClick = { navController.popBackStack() },
                     onSaveClick = { newTrip ->
                         MockData.addTrip(newTrip)
-                        // 儲存後清理堆疊並回到首頁
                         navController.navigate(Screen.Home.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 inclusive = false

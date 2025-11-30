@@ -1,6 +1,9 @@
 package com.example.gemini_travel
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,36 +38,233 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var eventToDelete by remember { mutableStateOf<TripEvent?>(null) }
 
+    // 控制詳情 Dialog 顯示
+    var selectedEventForDetail by remember { mutableStateOf<TripEvent?>(null) }
+
     if (showAddEventDialog) {
         AddTripEventDialog({ showAddEventDialog = false }) { title, time, desc, type ->
             MockData.addTripEvent(TripEvent(UUID.randomUUID().toString(), trip.id, selectedDay, time, title, desc, type))
             showAddEventDialog = false
         }
     }
+
     if (showEditDialog) {
-        // FIX: 這裡補上了 emoji 參數
         TripFormDialog(trip, { showEditDialog = false }) { name, dest, days, range, budget, emoji ->
             MockData.updateTrip(trip.copy(name = name, destination = dest, days = days, dateRange = range, totalBudget = budget, coverEmoji = emoji))
             showEditDialog = false
         }
     }
+
     if (showDeleteConfirm) {
-        AlertDialog(onDismissRequest = { showDeleteConfirm = false }, title = { Text("刪除行程") }, text = { Text("確定要刪除「${trip.name}」嗎？此動作無法復原。") }, confirmButton = { TextButton({ MockData.deleteTrip(trip.id); showDeleteConfirm = false; onBackClick() }, colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)) { Text("刪除") } }, dismissButton = { TextButton({ showDeleteConfirm = false }) { Text("取消") } })
-    }
-    if (eventToDelete != null) {
-        AlertDialog(onDismissRequest = { eventToDelete = null }, title = { Text("刪除活動") }, text = { Text("確定要刪除「${eventToDelete?.title}」嗎？") }, confirmButton = { TextButton({ eventToDelete?.let { MockData.deleteTripEvent(it.id) }; eventToDelete = null }, colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)) { Text("刪除") } }, dismissButton = { TextButton({ eventToDelete = null }) { Text("取消") } })
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("刪除行程") },
+            text = { Text("確定要刪除「${trip.name}」嗎？此動作無法復原。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        MockData.deleteTrip(trip.id)
+                        showDeleteConfirm = false
+                        onBackClick()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
+                ) { Text("刪除") }
+            },
+            dismissButton = { TextButton({ showDeleteConfirm = false }) { Text("取消") } }
+        )
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Column { Text(trip.name, style = MaterialTheme.typography.titleMedium); Text(trip.dateRange, style = MaterialTheme.typography.bodySmall, color = JapaneseColor.TextSecondary) } }, navigationIcon = { IconButton(onClick = onBackClick) { Icon(Icons.Filled.ArrowBack, "Back") } }, actions = { IconButton({ showMenu = true }) { Icon(Icons.Filled.MoreVert, "More") }; DropdownMenu(showMenu, { showMenu = false }) { DropdownMenuItem({ Text("編輯行程") }, { showMenu = false; showEditDialog = true }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }); DropdownMenuItem({ Text("刪除行程", color = Color.Red) }, { showMenu = false; showDeleteConfirm = true }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = Color.Red) }) } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = JapaneseColor.Surface)) }) { padding ->
+    if (eventToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { eventToDelete = null },
+            title = { Text("刪除活動") },
+            text = { Text("確定要刪除「${eventToDelete?.title}」嗎？") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        eventToDelete?.let { MockData.deleteTripEvent(it.id) }
+                        eventToDelete = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
+                ) { Text("刪除") }
+            },
+            dismissButton = { TextButton({ eventToDelete = null }) { Text("取消") } }
+        )
+    }
+
+    // 顯示景點詳情 Dialog
+    if (selectedEventForDetail != null) {
+        EventDetailDialog(
+            event = selectedEventForDetail!!,
+            onDismiss = { selectedEventForDetail = null }
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(trip.name, style = MaterialTheme.typography.titleMedium)
+                        Text(trip.dateRange, style = MaterialTheme.typography.bodySmall, color = JapaneseColor.TextSecondary)
+                    }
+                },
+                navigationIcon = { IconButton(onClick = onBackClick) { Icon(Icons.Filled.ArrowBack, "Back") } },
+                actions = {
+                    IconButton({ showMenu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    DropdownMenu(showMenu, { showMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("編輯行程") },
+                            onClick = { showMenu = false; showEditDialog = true },
+                            leadingIcon = { Icon(Icons.Outlined.Edit, null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("刪除行程", color = Color.Red) },
+                            onClick = { showMenu = false; showDeleteConfirm = true },
+                            leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = Color.Red) }
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = JapaneseColor.Surface)
+            )
+        }
+    ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            ScrollableTabRow(selectedDay - 1, containerColor = JapaneseColor.Surface, contentColor = JapaneseColor.Primary, edgePadding = 16.dp) { for (i in 1..trip.days) Tab(selected = selectedDay == i, onClick = { selectedDay = i }, text = { Text("Day $i") }) }
-            LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                item { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Day $selectedDay 行程表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); TextButton({ showAddEventDialog = true }) { Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp)); Text("新增") } } }
-                items(events) { event -> TimelineItem(event) { eventToDelete = event } }
+            ScrollableTabRow(
+                selectedTabIndex = selectedDay - 1,
+                containerColor = JapaneseColor.Surface,
+                contentColor = JapaneseColor.Primary,
+                edgePadding = 16.dp
+            ) {
+                for (i in 1..trip.days) {
+                    Tab(
+                        selected = selectedDay == i,
+                        onClick = { selectedDay = i },
+                        text = { Text("Day $i") }
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Text("Day $selectedDay 行程表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        TextButton({ showAddEventDialog = true }) {
+                            Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
+                            Text("新增")
+                        }
+                    }
+                }
+
+                items(events) { event ->
+                    TimelineItem(
+                        event = event,
+                        onClick = { selectedEventForDetail = event }, // 點擊查看詳情
+                        onLongClick = { eventToDelete = event }       // 長按刪除
+                    )
+                }
+
                 item { Spacer(Modifier.height(32.dp)) }
             }
         }
     }
+}
+
+// --- 新增：景點詳情 Dialog (含地圖導覽與介紹) ---
+@Composable
+fun EventDetailDialog(event: TripEvent, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val icon = when (event.type) {
+                    EventType.ATTRACTION -> Icons.Filled.Place
+                    EventType.FOOD -> Icons.Filled.Restaurant
+                    EventType.TRANSPORT -> Icons.Filled.DirectionsBus
+                    EventType.HOTEL -> Icons.Filled.Hotel
+                }
+                Icon(icon, null, tint = JapaneseColor.Primary)
+                Spacer(Modifier.width(8.dp))
+                Text(event.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 時間資訊
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(16.dp), tint = Color.Gray)
+                    Spacer(Modifier.width(4.dp))
+                    Text("預計時間：${event.time}", style = MaterialTheme.typography.bodyMedium)
+                }
+
+                Divider()
+
+                // 介紹內容
+                Text("介紹：", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+                Text(
+                    text = if (event.description.isNotBlank()) event.description else "此景點暫無詳細介紹。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.DarkGray
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // 模擬相關照片區
+                Text("相關照片：", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 這裡用 Icon 模擬照片，實際開發可換成 AsyncImage (Coil)
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.LightGray),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.Image, null, tint = Color.White)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // 地圖導覽按鈕
+                Button(
+                    onClick = {
+                        // 使用 Intent 開啟 Google Maps
+                        // geo:0,0?q=Query 格式會自動搜尋並標記地點
+                        val gmmIntentUri = Uri.parse("geo:0,0?q=${Uri.encode(event.title)}")
+                        val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
+                        mapIntent.setPackage("com.google.android.apps.maps")
+
+                        // 檢查是否有安裝 Google Maps，若無則開啟瀏覽器版
+                        if (mapIntent.resolveActivity(context.packageManager) != null) {
+                            context.startActivity(mapIntent)
+                        } else {
+                            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(event.title)}"))
+                            context.startActivity(browserIntent)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
+                ) {
+                    Icon(Icons.Filled.Map, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Google 地圖導航")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("關閉") }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(16.dp)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,9 +301,12 @@ fun AddTripEventDialog(onDismiss: () -> Unit, onConfirm: (String, String, String
 }
 
 @Composable
-fun TimelineItem(event: TripEvent, onLongClick: () -> Unit) {
+fun TimelineItem(
+    event: TripEvent,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-        // FIX: 使用 named arguments 確保 Alignment 正確傳入
         Column(
             horizontalAlignment = Alignment.End,
             modifier = Modifier.width(50.dp).padding(end = 8.dp)
@@ -110,14 +314,16 @@ fun TimelineItem(event: TripEvent, onLongClick: () -> Unit) {
             Text(event.time, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
         }
 
-        // FIX: 使用 named arguments
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(12.dp).clip(CircleShape).background(JapaneseColor.Accent))
             Box(Modifier.width(2.dp).fillMaxHeight().background(Color.LightGray.copy(alpha = 0.5f)))
         }
 
         Column(Modifier.weight(1f).padding(start = 12.dp, bottom = 24.dp)) {
-            JapaneseCard(onLongClick = onLongClick) {
+            JapaneseCard(
+                onClick = onClick,
+                onLongClick = onLongClick
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).background(JapaneseColor.SurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
                         Icon(when (event.type) {
@@ -128,7 +334,15 @@ fun TimelineItem(event: TripEvent, onLongClick: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(event.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                        if (event.description.isNotEmpty()) Text(event.description, style = MaterialTheme.typography.bodySmall, color = JapaneseColor.TextSecondary)
+                        if (event.description.isNotEmpty()) {
+                            Text(
+                                event.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = JapaneseColor.TextSecondary,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

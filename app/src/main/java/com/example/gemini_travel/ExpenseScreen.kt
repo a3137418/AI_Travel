@@ -36,52 +36,105 @@ import java.util.UUID
 fun ExpenseScreen(onTripClick: (String) -> Unit) {
     var showAddDialog by remember { mutableStateOf(false) }
 
+    // 取得行程列表
+    val trips = MockData.trips
+
     if (showAddDialog) {
-        AddExpenseDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { title, amount, category, currency, tripId ->
-                val newExpense = Expense(
-                    id = UUID.randomUUID().toString(),
-                    tripId = tripId,
-                    title = title,
-                    amount = amount,
-                    currency = currency,
-                    category = category,
-                    date = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
-                )
-                MockData.addExpense(newExpense)
-                showAddDialog = false
-            }
-        )
+        // 只有當有行程時，才允許開啟新增對話框
+        if (trips.isNotEmpty()) {
+            AddExpenseDialog(
+                onDismiss = { showAddDialog = false },
+                onConfirm = { title, amount, category, currency, tripId ->
+                    val newExpense = Expense(
+                        id = UUID.randomUUID().toString(),
+                        tripId = tripId,
+                        title = title,
+                        amount = amount,
+                        currency = currency,
+                        category = category,
+                        date = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
+                    )
+                    MockData.addExpense(newExpense)
+                    showAddDialog = false
+                }
+            )
+        } else {
+            // 防呆：如果沒有行程卻觸發了 dialog
+            showAddDialog = false
+        }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
-            Text("記帳管理", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Scaffold(
+        floatingActionButton = {
+            // 只有有行程時才顯示「新增記帳」按鈕
+            if (trips.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = { showAddDialog = true },
+                    containerColor = JapaneseColor.Accent,
+                    contentColor = Color.White
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add Expense")
+                }
+            }
+        },
+        containerColor = JapaneseColor.Background
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "記帳管理",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = JapaneseColor.Primary
+            )
 
             Spacer(Modifier.height(16.dp))
 
-            // 只保留列表模式
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = 80.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(MockData.trips) { trip ->
-                    TripExpenseCard(trip = trip, onClick = { onTripClick(trip.id) })
+            if (trips.isEmpty()) {
+                // --- 空狀態顯示 (Empty State) ---
+                Box(
+                    modifier = Modifier.fillMaxSize().weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Outlined.Savings,
+                            contentDescription = null,
+                            modifier = Modifier.size(80.dp),
+                            tint = Color.LightGray
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "還沒有任何行程喔！",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = "請先到「行程」頁面建立一個新旅程，\n再來這裡記錄花費吧。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Gray,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            } else {
+                // --- 列表顯示 ---
+                LazyColumn(
+                    // ✅ 重要：使用 weight(1f) 確保佔滿剩餘空間
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = 80.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(trips) { trip ->
+                        TripExpenseCard(trip = trip, onClick = { onTripClick(trip.id) })
+                    }
                 }
             }
-        }
-
-        // Add Expense FAB
-        FloatingActionButton(
-            onClick = { showAddDialog = true },
-            containerColor = JapaneseColor.Accent,
-            contentColor = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(24.dp)
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "Add Expense")
         }
     }
 }
@@ -93,16 +146,21 @@ fun TripExpenseCard(trip: Trip, onClick: () -> Unit) {
 
     val expenses = MockData.expenses.filter { it.tripId == trip.id }
 
+    // [修正] 取得目前的匯率 Map (.value)
+    // 使用 remember 確保不會頻繁讀取，但當 value 變更時會重組
+    val currentRates = MockData.exchangeRates.value
+
     // 取得目標幣別的匯率
-    val targetRate = MockData.exchangeRates[displayCurrency] ?: 1.0
+    val targetRate = currentRates[displayCurrency] ?: 1.0
 
-    // 計算預算 (假設 Trip.totalBudget 是以 TWD 為單位)
-    val convertedBudget = trip.totalBudget * targetRate
+    // 計算預算
+    val budgetInTwd = trip.totalBudget
+    val convertedBudget = budgetInTwd * targetRate
 
-    // 計算已支出 (需將每筆支出先換算回 TWD，再換算成目標幣別)
+    // 計算已支出
     val convertedSpent = expenses.sumOf { expense ->
-        val expenseRate = MockData.exchangeRates[expense.currency] ?: 1.0
-        // 公式：(原幣金額 / 原幣匯率) * 目標匯率
+        val expenseRate = currentRates[expense.currency] ?: 1.0
+        // 先轉回 TWD (除以原匯率)，再轉成目標幣別 (乘以目標匯率)
         (expense.amount / expenseRate) * targetRate
     }
 
@@ -122,7 +180,7 @@ fun TripExpenseCard(trip: Trip, onClick: () -> Unit) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable {
-                            // 簡單切換 TWD <-> JPY，或者可以擴充更多
+                            // 簡單切換 TWD <-> JPY
                             displayCurrency = if(displayCurrency == "TWD") "JPY" else "TWD"
                         }
                     ) {
