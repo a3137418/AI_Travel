@@ -90,7 +90,7 @@ fun RecommendationScreen(
             errorMessage = null
             recommendations = emptyList()
 
-            val results = OpenAIHelper.recommendPlaces(location, type, requirements)
+            val results = UnifiedAIHelper.recommendPlaces(location, type, requirements)
 
             if (results.isNotEmpty()) {
                 recommendations = results

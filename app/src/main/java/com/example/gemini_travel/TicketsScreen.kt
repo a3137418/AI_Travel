@@ -268,7 +268,7 @@ fun TransportSearchDialog(onDismiss: () -> Unit) {
                             isLoading = true
                             resultText = ""
                             scope.launch {
-                                resultText = OpenAIHelper.queryTransportation(origin, destination, date)
+                                resultText = UnifiedAIHelper.queryTransportation(origin, destination, date)
                                 isLoading = false
                             }
                         }

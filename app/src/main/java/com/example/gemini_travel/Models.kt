@@ -60,8 +60,19 @@ data class TripEvent(
     val title: String = "",
     val description: String = "",
     val type: EventType = EventType.ATTRACTION,
-    val customPhotoUrl: String? = null // 自訂活動照 (無值則抓 Google)
-)
+    val customPhotoUrl: String? = null, // 保留單一自訂照片（向後兼容）
+    val photoUrls: List<String> = emptyList() // ✅ 新增：多張照片列表
+) {
+    // ✅ 取得所有照片（包含自訂和使用者上傳）
+    fun getAllPhotos(): List<String> {
+        val photos = mutableListOf<String>()
+        if (!customPhotoUrl.isNullOrBlank()) {
+            photos.add(customPhotoUrl)
+        }
+        photos.addAll(photoUrls)
+        return photos
+    }
+}
 
 // ✅ 豐富活動類型 (共 8 種)
 enum class EventType {
@@ -106,9 +117,31 @@ data class UserProfile(
     var name: String = "Traveler",
     var email: String = "",
     var homeCity: String = "台北",
-    var defaultCurrency: String = "TWD"
+    var defaultCurrency: String = "TWD",
+    var avatarUrl: String? = null // ✅ 新增：使用者頭像網址
 )
 
+// ✅ [新增] 照片來源分類 (用於相簿管理)
+enum class PhotoSource {
+    TRIP_COVER, // 行程封面
+    EVENT,      // 活動照片
+    GALLERY     // 單純上傳到相簿
+}
+
+// ✅ [新增] 相簿顯示用的資料物件
+data class PhotoItem(
+    val url: String,
+    val source: PhotoSource,
+    val id: String, // 對應 TripID, EventID 或 GalleryDocID
+    val title: String = "" // 顯示名稱 (例如行程名)
+)
+
+// ✅ [新增] 儲存於 Firestore "gallery" 集合的物件
+data class GalleryDoc(
+    val id: String = "",
+    val url: String = "",
+    val date: Long = System.currentTimeMillis()
+)
 data class AIItinerary(
     val tripName: String,
     val description: String,

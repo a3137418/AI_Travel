@@ -175,7 +175,7 @@ fun AIPlannerResultScreen(
     // 呼叫 OpenAI
     LaunchedEffect(Unit) {
         scope.launch {
-            val result = OpenAIHelper.planTrip(destination, days, budget.toFloat(), "綜合風格", extraRequirements)
+            val result = UnifiedAIHelper.planTrip(destination, days, budget.toFloat(), "綜合風格", extraRequirements)
             if (result != null) {
                 aiItinerary = result
             } else {

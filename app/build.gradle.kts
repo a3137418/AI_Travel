@@ -16,6 +16,8 @@ if (localPropertiesFile.exists()) {
 }
 // 取得 Key，如果沒找到則設為空字串 (避免編譯錯誤)
 val openAiApiKey = localProperties.getProperty("OPENAI_API_KEY") ?: ""
+val geminiApiKey = localProperties.getProperty("GEMINI_API_KEY") ?: ""
+
 val mapsapikey = localProperties.getProperty("MAPS_API_KEY") ?: ""
 
 
@@ -51,6 +53,7 @@ android {
         // ✅ 正確的寫法
         buildConfigField("String", "OPENAI_API_KEY", "\"$openAiApiKey\"")
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsapikey\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
     buildTypes {
@@ -184,6 +187,7 @@ dependencies {
     implementation(libs.androidx.compose.runtime)
     // ✅ 新增：Firebase Storage (用於上傳圖片)
     implementation("com.google.firebase:firebase-storage-ktx")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
@@ -192,6 +196,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
 
 
 

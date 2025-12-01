@@ -66,16 +66,48 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     var selectedEventForDetail by remember { mutableStateOf<TripEvent?>(null) }
     var editingEvent by remember { mutableStateOf<TripEvent?>(null) }
 
+    // 新增活動
     if (showAddEventDialog) {
-        EventEditDialog(null, trip.destination, { showAddEventDialog = false }) { title, time, desc, type, photoUrl ->
-            MockData.addTripEvent(TripEvent(UUID.randomUUID().toString(), trip.id, selectedDay, time, title, desc, type, photoUrl))
+        EventEditDialog(
+            null,
+            trip.destination,
+            { showAddEventDialog = false }
+        ) { title, time, desc, type, photoUrls -> // ✅ 改為 photoUrls
+            MockData.addTripEvent(
+                TripEvent(
+                    UUID.randomUUID().toString(),
+                    trip.id,
+                    selectedDay,
+                    time,
+                    title,
+                    desc,
+                    type,
+                    customPhotoUrl = null, // 不再使用單一照片
+                    photoUrls = photoUrls  // ✅ 使用照片列表
+                )
+            )
             showAddEventDialog = false
         }
     }
+    // 編輯活動
     if (editingEvent != null) {
-        EventEditDialog(editingEvent, trip.destination, { editingEvent = null }) { title, time, desc, type, photoUrl ->
-            MockData.addTripEvent(editingEvent!!.copy(title = title, time = time, description = desc, type = type, customPhotoUrl = photoUrl))
-            editingEvent = null; selectedEventForDetail = null
+        EventEditDialog(
+            editingEvent,
+            trip.destination,
+            { editingEvent = null }
+        ) { title, time, desc, type, photoUrls ->
+            MockData.addTripEvent(
+                editingEvent!!.copy(
+                    title = title,
+                    time = time,
+                    description = desc,
+                    type = type,
+                    customPhotoUrl = null,
+                    photoUrls = photoUrls
+                )
+            )
+            editingEvent = null
+            selectedEventForDetail = null
         }
     }
     if (showEditTripDialog) {
@@ -134,64 +166,217 @@ fun EventEditDialog(
     initialEvent: TripEvent?,
     locationContext: String,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, EventType, String?) -> Unit
+    onConfirm: (String, String, String, EventType, List<String>) -> Unit // ✅ 改為 List<String>
 ) {
     var title by remember { mutableStateOf(initialEvent?.title ?: "") }
     var description by remember { mutableStateOf(initialEvent?.description ?: "") }
     var time by remember { mutableStateOf(initialEvent?.time ?: "09:00") }
     var selectedType by remember { mutableStateOf(initialEvent?.type ?: EventType.ATTRACTION) }
-    var customPhotoUrl by remember { mutableStateOf(initialEvent?.customPhotoUrl ?: "") }
+
+    // ✅ 改用 List 管理多張照片
+    var photoUrls by remember { mutableStateOf(initialEvent?.getAllPhotos() ?: emptyList()) }
     var isUploading by remember { mutableStateOf(false) }
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
+    // ✅ 照片選擇器 - 支援多選
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             scope.launch {
                 isUploading = true
-                val downloadUrl = ImageUploader.uploadImage(uri)
-                if (downloadUrl != null) customPhotoUrl = downloadUrl else Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
+                val newUrls = mutableListOf<String>()
+
+                uris.forEach { uri ->
+                    val downloadUrl = PhotoManager.uploadPhoto(
+                        uri,
+                        initialEvent?.id ?: UUID.randomUUID().toString()
+                    )
+                    if (downloadUrl != null) {
+                        newUrls.add(downloadUrl)
+                    }
+                }
+
+                if (newUrls.isNotEmpty()) {
+                    photoUrls = photoUrls + newUrls
+                } else {
+                    Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
+                }
+
                 isUploading = false
             }
         }
     }
 
+    // ✅ 刪除照片
+    fun deletePhotoAt(index: Int) {
+        scope.launch {
+            val urlToDelete = photoUrls[index]
+            PhotoManager.deletePhoto(urlToDelete)
+            photoUrls = photoUrls.toMutableList().apply { removeAt(index) }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialEvent == null) "新增活動" else "編輯活動", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                if (initialEvent == null) "新增活動" else "編輯活動",
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                // ✅ 照片網格顯示
                 Text("活動照片", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
-                Box(modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)).background(Color.LightGray).clickable { photoPickerLauncher.launch("image/*") }, contentAlignment = Alignment.Center) {
-                    if (isUploading) CircularProgressIndicator(color = Color.White)
-                    else if (customPhotoUrl.isNotBlank()) {
-                        AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(customPhotoUrl).crossfade(true).build(), contentDescription = "Event Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        IconButton(onClick = { customPhotoUrl = "" }, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(0.5f), CircleShape).size(24.dp)) { Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                    } else {
-                        if (title.isNotBlank()) RealPlacePhoto(placeName = title, location = locationContext, modifier = Modifier.fillMaxSize())
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.CloudUpload, null, tint = Color.White); Text("點擊上傳", color = Color.White) }
-                        if (title.isNotBlank()) Surface(color = JapaneseColor.Primary.copy(0.8f), shape = RoundedCornerShape(topStart = 12.dp, bottomEnd = 12.dp), modifier = Modifier.align(Alignment.TopStart)) { Text("預設", color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+
+                if (photoUrls.isEmpty() && !isUploading) {
+                    // 顯示 Google Maps 預設照片（僅當沒有任何照片時）
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.LightGray)
+                            .clickable { photoPickerLauncher.launch("image/*") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (title.isNotBlank()) {
+                            RealPlacePhoto(
+                                placeName = title,
+                                location = locationContext,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                color = JapaneseColor.Primary.copy(0.8f),
+                                shape = RoundedCornerShape(topStart = 12.dp, bottomEnd = 12.dp),
+                                modifier = Modifier.align(Alignment.TopStart)
+                            ) {
+                                Text(
+                                    "預設",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.CloudUpload, null, tint = Color.White)
+                                Spacer(Modifier.height(4.dp))
+                                Text("點擊上傳照片", color = Color.White)
+                            }
+                        }
+                    }
+                } else {
+                    // ✅ 照片網格
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        photoUrls.chunked(3).forEach { rowPhotos ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                rowPhotos.forEachIndexed { _, photoUrl ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.LightGray)
+                                    ) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalContext.current)
+                                                .data(photoUrl)
+                                                .crossfade(true)
+                                                .build(),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+
+                                        // 刪除按鈕
+                                        IconButton(
+                                            onClick = { deletePhotoAt(photoUrls.indexOf(photoUrl)) },
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(24.dp)
+                                                .background(Color.Black.copy(0.5f), CircleShape)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 填充空格
+                                repeat(3 - rowPhotos.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
 
-                // ✅ 新增：圖片網址輸入框
-                OutlinedTextField(
-                    value = customPhotoUrl,
-                    onValueChange = { customPhotoUrl = it },
-                    label = { Text("或貼上圖片網址") },
-                    leadingIcon = { Icon(Icons.Default.Link, null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("https://...") }
-                )
+                // ✅ 上傳按鈕
+                if (photoUrls.isNotEmpty() || isUploading) {
+                    OutlinedButton(
+                        onClick = { photoPickerLauncher.launch("image/*") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isUploading
+                    ) {
+                        if (isUploading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("上傳中...")
+                        } else {
+                            Icon(Icons.Default.AddPhotoAlternate, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("新增更多照片")
+                        }
+                    }
+                }
 
                 Divider()
 
-                OutlinedTextField(title, { title = it }, label = { Text("地點/標題") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(time, { time = it }, label = { Text("時間") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(description, { description = it }, label = { Text("介紹/備註") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                // 其他輸入框（標題、時間、描述等）
+                OutlinedTextField(
+                    title,
+                    { title = it },
+                    label = { Text("地點/標題") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                // ✅ 擴充類型選擇 (對應 Models.kt 的新 enum)
+                OutlinedTextField(
+                    time,
+                    { time = it },
+                    label = { Text("時間") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+
+                OutlinedTextField(
+                    description,
+                    { description = it },
+                    label = { Text("介紹/備註") },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3
+                )
+
+                // 類型選擇
                 Text("類型", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EventType.entries.forEach { type ->
@@ -200,27 +385,33 @@ fun EventEditDialog(
                             onClick = { selectedType = type },
                             label = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(when (type) {
-                                        EventType.ATTRACTION -> Icons.Default.PhotoCamera
-                                        EventType.FOOD -> Icons.Default.Restaurant
-                                        EventType.TRANSPORT -> Icons.Default.DirectionsSubway
-                                        EventType.HOTEL -> Icons.Default.Hotel
-                                        EventType.SHOPPING -> Icons.Default.ShoppingBag
-                                        EventType.ACTIVITY -> Icons.Default.Rowing
-                                        EventType.REST -> Icons.Default.Coffee
-                                        EventType.OTHER -> Icons.Default.MoreHoriz
-                                    }, null, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        when (type) {
+                                            EventType.ATTRACTION -> Icons.Default.PhotoCamera
+                                            EventType.FOOD -> Icons.Default.Restaurant
+                                            EventType.TRANSPORT -> Icons.Default.DirectionsSubway
+                                            EventType.HOTEL -> Icons.Default.Hotel
+                                            EventType.SHOPPING -> Icons.Default.ShoppingBag
+                                            EventType.ACTIVITY -> Icons.Default.Rowing
+                                            EventType.REST -> Icons.Default.Coffee
+                                            EventType.OTHER -> Icons.Default.MoreHoriz
+                                        },
+                                        null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(Modifier.width(4.dp))
-                                    Text(when(type) {
-                                        EventType.ATTRACTION -> "景點"
-                                        EventType.FOOD -> "美食"
-                                        EventType.TRANSPORT -> "交通"
-                                        EventType.HOTEL -> "住宿"
-                                        EventType.SHOPPING -> "購物"
-                                        EventType.ACTIVITY -> "體驗"
-                                        EventType.REST -> "休息"
-                                        EventType.OTHER -> "其他"
-                                    })
+                                    Text(
+                                        when (type) {
+                                            EventType.ATTRACTION -> "景點"
+                                            EventType.FOOD -> "美食"
+                                            EventType.TRANSPORT -> "交通"
+                                            EventType.HOTEL -> "住宿"
+                                            EventType.SHOPPING -> "購物"
+                                            EventType.ACTIVITY -> "體驗"
+                                            EventType.REST -> "休息"
+                                            EventType.OTHER -> "其他"
+                                        }
+                                    )
                                 }
                             }
                         )
@@ -228,8 +419,23 @@ fun EventEditDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = { if (title.isNotEmpty()) { val finalUrl = if (customPhotoUrl.isBlank()) null else customPhotoUrl; onConfirm(title, time, description, selectedType, finalUrl) } }, colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) { Text("儲存") } },
-        dismissButton = { TextButton(onDismiss) { Text("取消", color = Color.Gray) } },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (title.isNotEmpty()) {
+                        onConfirm(title, time, description, selectedType, photoUrls)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
+            ) {
+                Text("儲存")
+            }
+        },
+        dismissButton = {
+            TextButton(onDismiss) {
+                Text("取消", color = Color.Gray)
+            }
+        },
         containerColor = Color.White
     )
 }
@@ -240,6 +446,8 @@ fun EventDetailMapDialog(event: TripEvent, locationContext: String, onDismiss: (
     val context = LocalContext.current
     var coordinates by remember { mutableStateOf<LatLng?>(null) }
     val cameraPositionState = rememberCameraPositionState()
+    val allPhotos = remember(event) { event.getAllPhotos() }
+
     fun startNavigation() {
         val query = "${event.title} $locationContext"
         val gmmIntentUri = Uri.parse("google.navigation:q=${Uri.encode(query)}")
@@ -268,32 +476,60 @@ fun EventDetailMapDialog(event: TripEvent, locationContext: String, onDismiss: (
                     } else { Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Filled.Place, null, tint = Color.Red); Text("載入中...", color = Color.Gray) } }
                     IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.8f)) { Icon(Icons.Default.Close, null, modifier = Modifier.padding(4.dp)) } }
                 }
+
+                // ✅ 標題列 (加入權重，避免覆蓋編輯按鈕)
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // ✅ 更新詳情 Icon 對應
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f) // ✅ 讓左側內容自適應，留空間給右側
+                        ) {
                             val icon = when (event.type) {
-                                EventType.ATTRACTION -> Icons.Filled.Place
-                                EventType.FOOD -> Icons.Filled.Restaurant
-                                EventType.TRANSPORT -> Icons.Filled.DirectionsBus
-                                EventType.HOTEL -> Icons.Filled.Hotel
-                                EventType.SHOPPING -> Icons.Filled.ShoppingBag
-                                EventType.ACTIVITY -> Icons.Filled.Rowing
-                                EventType.REST -> Icons.Filled.Coffee
-                                EventType.OTHER -> Icons.Filled.MoreHoriz
+                                EventType.ATTRACTION -> Icons.Filled.Place; EventType.FOOD -> Icons.Filled.Restaurant; EventType.TRANSPORT -> Icons.Filled.DirectionsBus; EventType.HOTEL -> Icons.Filled.Hotel; EventType.SHOPPING -> Icons.Filled.ShoppingBag; EventType.ACTIVITY -> Icons.Filled.Rowing; EventType.REST -> Icons.Filled.Coffee; EventType.OTHER -> Icons.Filled.MoreHoriz
                             }
-                            Icon(icon, null, tint = JapaneseColor.Primary, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(8.dp))
-                            Text(event.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
+                            Icon(icon, null, tint = JapaneseColor.Primary, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(8.dp))
+
+                            // ✅ 標題加上 TextOverflow 處理
+                            Text(
+                                text = event.title,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        IconButton(onClick = onEditClick) { Icon(Icons.Outlined.Edit, null, tint = JapaneseColor.Primary) }
+
+                        // 編輯按鈕 (固定大小)
+                        IconButton(onClick = onEditClick) {
+                            Icon(Icons.Outlined.Edit, null, tint = JapaneseColor.Primary)
+                        }
                     }
-                    Spacer(Modifier.height(8.dp)); Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(16.dp), tint = Color.Gray); Spacer(Modifier.width(4.dp)); Text("時間：${event.time}", style = MaterialTheme.typography.bodyMedium, color = Color.Gray) }
+
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(16.dp), tint = Color.Gray); Spacer(Modifier.width(4.dp)); Text("時間：${event.time}", style = MaterialTheme.typography.bodyMedium, color = Color.Gray) }
                     Spacer(Modifier.height(16.dp)); Divider(color = JapaneseColor.Divider); Spacer(Modifier.height(16.dp))
                     Text("活動介紹", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary); Spacer(Modifier.height(8.dp))
                     Text(text = if (event.description.isNotBlank()) event.description else "暫無介紹。", style = MaterialTheme.typography.bodyLarge, color = JapaneseColor.TextPrimary, lineHeight = 24.sp)
-                    Spacer(Modifier.height(24.dp)); Text("照片", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary); Spacer(Modifier.height(12.dp))
-                    if (!event.customPhotoUrl.isNullOrBlank()) {
-                        AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(event.customPhotoUrl).crossfade(true).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(12.dp)))
+
+                    Spacer(Modifier.height(24.dp))
+                    Text("照片", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary); Spacer(Modifier.height(12.dp))
+
+                    if (allPhotos.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            allPhotos.chunked(2).forEach { rowPhotos ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    rowPhotos.forEach { photoUrl ->
+                                        AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(photoUrl).crossfade(true).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).height(150.dp).clip(RoundedCornerShape(12.dp)))
+                                    }
+                                    if (rowPhotos.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     } else {
                         Row(modifier = Modifier.fillMaxWidth().height(160.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(2f).fillMaxHeight().clip(RoundedCornerShape(12.dp))) { RealPlacePhoto(placeName = event.title, location = locationContext, photoIndex = 0, modifier = Modifier.fillMaxSize()) }

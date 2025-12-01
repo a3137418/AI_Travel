@@ -21,7 +21,7 @@ object OpenAIHelper {
     // 可以使用 BuildConfig、local.properties 或環境變數
     private const val API_KEY = BuildConfig.OPENAI_API_KEY // 替換成您的 OpenAI API Key
 
-    private const val API_URL = "https://a3137-mii9wgng-eastus2.openai.azure.com/openai/v1/chat/completions"
+    private const val API_URL = "https://a3137-mind70i4-swedencentral.cognitiveservices.azure.com/openai/v1/chat/completions"
     private const val MODEL = "gpt-4o" // 使用 GPT-4o 模型
 
     /**
@@ -167,6 +167,7 @@ object OpenAIHelper {
         extraRequirements: String // 新增：額外需求
     ): AIItinerary? {
         val prompt = """
+            你是一位資深的導遊，可以人們規劃詳細的客製化行程，
             請為我規劃一個 $destination 的 $days 天旅行，預算約台幣 ${budget.toInt()} 元，風格：$style。
             
             使用者有以下特別需求，請務必包含在行程中：

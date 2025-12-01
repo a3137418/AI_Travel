@@ -147,7 +147,7 @@ fun TranslationScreen(onBackClick: () -> Unit) {
             isTranslating = true
             scope.launch {
                 // ✅ 傳入 sourceLang 和 targetLang
-                outputText = OpenAIHelper.translate(inputText, sourceLang, targetLang)
+                outputText = UnifiedAIHelper.translate(inputText, sourceLang, targetLang)
                 isTranslating = false
             }
         }
