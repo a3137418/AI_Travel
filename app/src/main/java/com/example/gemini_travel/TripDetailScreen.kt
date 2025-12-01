@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
 
     val events = MockData.tripEvents.filter { it.tripId == trip.id && it.day == selectedDay }.sortedBy { it.time }
 
+    // UI 狀態
     var showAddEventDialog by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showEditTripDialog by remember { mutableStateOf(false) }
@@ -125,7 +127,7 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     }
 }
 
-// --- 通用：活動編輯 Dialog (新增/修改共用) ---
+// --- 通用：活動編輯 Dialog (含網址輸入 & 豐富類型) ---
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EventEditDialog(
@@ -189,7 +191,7 @@ fun EventEditDialog(
                 OutlinedTextField(time, { time = it }, label = { Text("時間") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(description, { description = it }, label = { Text("介紹/備註") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
 
-                // ✅ 擴充類型選擇
+                // ✅ 擴充類型選擇 (對應 Models.kt 的新 enum)
                 Text("類型", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EventType.entries.forEach { type ->
@@ -269,7 +271,7 @@ fun EventDetailMapDialog(event: TripEvent, locationContext: String, onDismiss: (
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            // ✅ 更新 Icon 對應
+                            // ✅ 更新詳情 Icon 對應
                             val icon = when (event.type) {
                                 EventType.ATTRACTION -> Icons.Filled.Place
                                 EventType.FOOD -> Icons.Filled.Restaurant
@@ -330,7 +332,14 @@ fun TimelineItem(event: TripEvent, locationContext: String, onClick: () -> Unit,
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(24.dp).background(JapaneseColor.SurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
                                 Icon(when (event.type) {
-                                    EventType.ATTRACTION -> Icons.Outlined.PhotoCamera; EventType.FOOD -> Icons.Outlined.Restaurant; EventType.TRANSPORT -> Icons.Outlined.DirectionsSubway; EventType.HOTEL -> Icons.Outlined.Hotel; EventType.SHOPPING -> Icons.Outlined.ShoppingBag; EventType.ACTIVITY -> Icons.Outlined.Rowing; EventType.REST -> Icons.Outlined.Coffee; EventType.OTHER -> Icons.Outlined.MoreHoriz
+                                    EventType.ATTRACTION -> Icons.Outlined.PhotoCamera
+                                    EventType.FOOD -> Icons.Outlined.Restaurant
+                                    EventType.TRANSPORT -> Icons.Outlined.DirectionsSubway
+                                    EventType.HOTEL -> Icons.Outlined.Hotel
+                                    EventType.SHOPPING -> Icons.Outlined.ShoppingBag
+                                    EventType.ACTIVITY -> Icons.Outlined.Rowing
+                                    EventType.REST -> Icons.Outlined.Coffee
+                                    EventType.OTHER -> Icons.Outlined.MoreHoriz
                                 }, null, tint = JapaneseColor.TextSecondary, modifier = Modifier.size(14.dp))
                             }
                             Spacer(Modifier.width(6.dp))

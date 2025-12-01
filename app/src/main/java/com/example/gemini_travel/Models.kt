@@ -14,7 +14,7 @@ data class Trip(
     val destination: String = "",
     val coverEmoji: String = "✈️",
     val totalBudget: Double = 0.0,
-    val customCoverUrl: String? = null
+    val customCoverUrl: String? = null // 自訂封面 (無值則抓 Google)
 ) {
     fun getStartDate(): Date? {
         return try {
@@ -60,19 +60,19 @@ data class TripEvent(
     val title: String = "",
     val description: String = "",
     val type: EventType = EventType.ATTRACTION,
-    val customPhotoUrl: String? = null
+    val customPhotoUrl: String? = null // 自訂活動照 (無值則抓 Google)
 )
 
-// ✅ [修改] 豐富活動類型
+// ✅ 豐富活動類型 (共 8 種)
 enum class EventType {
     ATTRACTION, // 景點
     FOOD,       // 美食
     TRANSPORT,  // 交通
     HOTEL,      // 住宿
-    SHOPPING,   // 購物 (新增)
-    ACTIVITY,   // 體驗 (新增)
-    REST,       // 休息 (新增)
-    OTHER       // 其他 (新增)
+    SHOPPING,   // 購物
+    ACTIVITY,   // 體驗
+    REST,       // 休息
+    OTHER       // 其他
 }
 
 data class Place(

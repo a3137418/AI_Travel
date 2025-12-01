@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,28 +50,12 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
-import kotlin.math.cos
-import kotlin.math.sin
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import com.google.android.gms.tasks.Task
-import com.google.android.libraries.places.api.Places
-import com.google.android.libraries.places.api.model.AutocompleteSessionToken
-import com.google.android.libraries.places.api.model.Place as GooglePlace
-import com.google.android.libraries.places.api.net.FetchPhotoRequest
-import com.google.android.libraries.places.api.net.FetchPlaceRequest
-import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
+import kotlin.random.Random
+
 // ==========================================
 // 1. Core UI Components
 // ==========================================
@@ -434,6 +417,7 @@ fun CurrencyConverterDialog(onDismiss: () -> Unit) {
 }
 
 // --- Weather Data Classes ---
+// ✅ [修改] 擴充天氣資料結構
 data class UiDailyWeather(
     val dateLabel: String,
     val weekdayLabel: String,
@@ -441,7 +425,13 @@ data class UiDailyWeather(
     val minTemp: String,
     val description: String,
     val iconEmoji: String,
-    val pop: Int = 0
+    val pop: Int = 0,           // 降雨機率
+    val apparentMax: String = "", // 體感高溫
+    val apparentMin: String = "", // 體感低溫
+    val uvIndex: Double = 0.0,    // 紫外線指數
+    val windSpeed: Double = 0.0,  // 風速 km/h
+    val windDirection: String = "", // 風向
+    val aqi: Int = 0              // 空氣品質 (AQI)
 )
 
 data class CitySearchResult(
@@ -465,44 +455,42 @@ fun decodeWmoCode(code: Int): Triple<String, String, String> {
     }
 }
 
-// --- WeeklyWeatherCardWithCitySelector (全新設計：右上角搜尋選單) ---
+// 風向轉換
+fun getWindDirection(degrees: Int): String {
+    val directions = arrayOf("北", "東北", "東", "東南", "南", "西南", "西", "西北")
+    return directions[((degrees % 360) / 45)]
+}
+
+// AQI 顏色
+fun getAqiColor(aqi: Int): Color {
+    return when {
+        aqi <= 50 -> Color(0xFF4CAF50) // 綠
+        aqi <= 100 -> Color(0xFFFFC107) // 黃
+        aqi <= 150 -> Color(0xFFFF9800) // 橘
+        else -> Color(0xFFF44336) // 紅
+    }
+}
+
+// --- WeeklyWeatherCardWithCitySelector ---
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun WeeklyWeatherCardWithCitySelector() {
     val context = LocalContext.current
-
-    // UI 顯示名稱 (例: "東京", "現在位置 (桃園市)")
     var selectedCityName by remember { mutableStateOf("現在位置") }
-    // 實際經緯度 (預設桃園)
     var currentLat by remember { mutableDoubleStateOf(24.99) }
     var currentLon by remember { mutableDoubleStateOf(121.30) }
-
-    // 選單與搜尋狀態
     var isMenuExpanded by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<CitySearchResult>>(emptyList()) }
-
-    // 天氣資料狀態
     var weatherDataList by remember { mutableStateOf<List<UiDailyWeather>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var selectedDayForDetail by remember { mutableStateOf<UiDailyWeather?>(null) }
-
     val scope = rememberCoroutineScope()
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val defaultCities = mapOf("台北" to Pair(25.03, 121.56), "東京" to Pair(35.69, 139.69), "大阪" to Pair(34.69, 135.50), "首爾" to Pair(37.56, 126.97))
 
-    // 預設熱門城市
-    val defaultCities = mapOf(
-        "台北" to Pair(25.03, 121.56),
-        "東京" to Pair(35.69, 139.69),
-        "大阪" to Pair(34.69, 135.50),
-        "首爾" to Pair(37.56, 126.97),
-        "曼谷" to Pair(13.75, 100.50),
-        "倫敦" to Pair(51.50, -0.12)
-    )
-
-    // 1. 定位功能
     fun getCurrentLocation() {
         try {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -512,8 +500,6 @@ fun WeeklyWeatherCardWithCitySelector() {
                     if (location != null) {
                         currentLat = location.latitude
                         currentLon = location.longitude
-
-                        // 反向地理編碼
                         scope.launch(Dispatchers.IO) {
                             try {
                                 val geocoder = Geocoder(context, Locale.getDefault())
@@ -521,9 +507,7 @@ fun WeeklyWeatherCardWithCitySelector() {
                                 if (!addresses.isNullOrEmpty()) {
                                     val address = addresses[0]
                                     val city = address.adminArea ?: address.locality ?: "未知地點"
-                                    withContext(Dispatchers.Main) {
-                                        selectedCityName = "現在位置 ($city)"
-                                    }
+                                    withContext(Dispatchers.Main) { selectedCityName = "現在位置 ($city)" }
                                 }
                             } catch (e: Exception) { e.printStackTrace() }
                         }
@@ -533,16 +517,10 @@ fun WeeklyWeatherCardWithCitySelector() {
         } catch (e: Exception) { e.printStackTrace() }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-            getCurrentLocation()
-        }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true || permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true) { getCurrentLocation() }
     }
 
-    // 2. 搜尋城市
     fun searchCity(query: String) {
         if (query.isBlank()) return
         scope.launch {
@@ -558,12 +536,7 @@ fun WeeklyWeatherCardWithCitySelector() {
                         val newResults = mutableListOf<CitySearchResult>()
                         for (i in 0 until resultsArray.length()) {
                             val item = resultsArray.getJSONObject(i)
-                            newResults.add(CitySearchResult(
-                                name = item.getString("name"),
-                                latitude = item.getDouble("latitude"),
-                                longitude = item.getDouble("longitude"),
-                                country = item.optString("country", "")
-                            ))
+                            newResults.add(CitySearchResult(item.getString("name"), item.getDouble("latitude"), item.getDouble("longitude"), item.optString("country", "")))
                         }
                         searchResults = newResults
                     }
@@ -573,28 +546,36 @@ fun WeeklyWeatherCardWithCitySelector() {
         }
     }
 
-    // 初始定位
-    LaunchedEffect(Unit) {
-        if (selectedCityName.startsWith("現在位置")) {
-            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }
-    }
+    LaunchedEffect(Unit) { if (selectedCityName.startsWith("現在位置")) permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }
 
-    // 3. 抓取天氣
+    // ✅ [修改] 同時請求 天氣預報 與 空氣品質 API
     LaunchedEffect(currentLat, currentLon) {
         isLoading = true
         withContext(Dispatchers.IO) {
             try {
-                val urlStr = "https://api.open-meteo.com/v1/forecast?latitude=$currentLat&longitude=$currentLon&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto"
-                val jsonStr = URL(urlStr).readText()
-                val json = JSONObject(jsonStr)
-                val daily = json.getJSONObject("daily")
+                // 1. 請求天氣數據 (Forecast)
+                val weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=$currentLat&longitude=$currentLon&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max,apparent_temperature_max,apparent_temperature_min,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant&timezone=auto"
+                val weatherJsonStr = URL(weatherUrl).readText()
+                val weatherJson = JSONObject(weatherJsonStr)
+                val daily = weatherJson.getJSONObject("daily")
+
+                // 2. 請求 AQI 數據 (Air Quality)
+                val aqiUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$currentLat&longitude=$currentLon&hourly=us_aqi&timezone=auto"
+                val aqiJsonStr = URL(aqiUrl).readText()
+                val aqiJson = JSONObject(aqiJsonStr)
+                val hourlyAqiArray = aqiJson.getJSONObject("hourly").getJSONArray("us_aqi")
 
                 val times = daily.getJSONArray("time")
                 val codes = daily.getJSONArray("weathercode")
                 val maxTemps = daily.getJSONArray("temperature_2m_max")
                 val minTemps = daily.getJSONArray("temperature_2m_min")
                 val pops = daily.optJSONArray("precipitation_probability_max")
+
+                val appMaxs = daily.optJSONArray("apparent_temperature_max")
+                val appMins = daily.optJSONArray("apparent_temperature_min")
+                val uvs = daily.optJSONArray("uv_index_max")
+                val winds = daily.optJSONArray("wind_speed_10m_max")
+                val windDirs = daily.optJSONArray("wind_direction_10m_dominant")
 
                 val newList = mutableListOf<UiDailyWeather>()
                 val dateParser = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -610,13 +591,33 @@ fun WeeklyWeatherCardWithCitySelector() {
                     val min = minTemps.getDouble(i).toInt()
                     val pop = pops?.optInt(i, 0) ?: 0
                     val (condition, emoji, desc) = decodeWmoCode(code)
-                    val weekday = when {
-                        date == today -> "今天"
-                        else -> when(date.dayOfWeek.value) {
-                            1 -> "週一"; 2 -> "週二"; 3 -> "週三"; 4 -> "週四"; 5 -> "週五"; 6 -> "週六"; 7 -> "週日"; else -> ""
+
+                    val appMax = appMaxs?.optDouble(i, max.toDouble())?.toInt() ?: max
+                    val appMin = appMins?.optDouble(i, min.toDouble())?.toInt() ?: min
+                    val uv = uvs?.optDouble(i, 0.0) ?: 0.0
+                    val wind = winds?.optDouble(i, 0.0) ?: 0.0
+                    val windD = windDirs?.optInt(i, 0) ?: 0
+
+                    // 計算當天 (24小時) 的最大 AQI
+                    var maxAqiForDay = 0
+                    val startHour = i * 24
+                    for (h in 0 until 24) {
+                        val idx = startHour + h
+                        if (idx < hourlyAqiArray.length() && !hourlyAqiArray.isNull(idx)) {
+                            val valAqi = hourlyAqiArray.getInt(idx)
+                            if (valAqi > maxAqiForDay) maxAqiForDay = valAqi
                         }
                     }
-                    newList.add(UiDailyWeather(date.format(displayFormatter), weekday, "$max°", "$min°", desc, emoji, pop))
+
+                    val weekday = when {
+                        date == today -> "今天"
+                        else -> when(date.dayOfWeek.value) { 1 -> "週一"; 2 -> "週二"; 3 -> "週三"; 4 -> "週四"; 5 -> "週五"; 6 -> "週六"; 7 -> "週日"; else -> "" }
+                    }
+
+                    newList.add(UiDailyWeather(
+                        date.format(displayFormatter), weekday, "$max°", "$min°", desc, emoji, pop,
+                        "$appMax°", "$appMin°", uv, wind, getWindDirection(windD), maxAqiForDay
+                    ))
                 }
                 weatherDataList = newList
             } catch (e: Exception) { e.printStackTrace() }
@@ -624,138 +625,33 @@ fun WeeklyWeatherCardWithCitySelector() {
         }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
-        elevation = CardDefaults.cardElevation(0.dp)
-    ) {
+    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)), elevation = CardDefaults.cardElevation(0.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 標題 + 搜尋選單
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("一週天氣預報", style = MaterialTheme.typography.titleMedium, color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold)
                     Text("即時當地氣象 🌍", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7280))
                 }
-
-                // 右上角：顯示目前地點 + 搜尋功能 (移除城市列表方塊，改用此選單)
                 Box {
-                    // 1. 點擊按鈕顯示選單
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                isMenuExpanded = true
-                                searchText = "" // 重置搜尋
-                            }
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { isMenuExpanded = true; searchText = "" }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.LocationOn, null, tint = JapaneseColor.Primary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = selectedCityName,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, color = JapaneseColor.Primary),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text(text = selectedCityName, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, color = JapaneseColor.Primary), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Icon(Icons.Filled.ArrowDropDown, null, tint = JapaneseColor.Primary)
                     }
-
-                    // 2. 彈出的選單 (含搜尋框)
-                    DropdownMenu(
-                        expanded = isMenuExpanded,
-                        onDismissRequest = { isMenuExpanded = false; searchText = "" },
-                        modifier = Modifier.background(Color.White).heightIn(max = 300.dp).width(240.dp)
-                    ) {
-                        // (A) 搜尋欄 - 在選單最上方
-                        Box(Modifier.padding(8.dp)) {
-                            OutlinedTextField(
-                                value = searchText,
-                                onValueChange = {
-                                    searchText = it
-                                    searchCity(it)
-                                },
-                                placeholder = { Text("輸入城市...", fontSize = 14.sp) },
-                                leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color.White,
-                                    unfocusedContainerColor = Color.White
-                                ),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
-                            )
-                        }
-
+                    DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false; searchText = "" }, modifier = Modifier.background(Color.White).heightIn(max = 300.dp).width(240.dp)) {
+                        Box(Modifier.padding(8.dp)) { OutlinedTextField(value = searchText, onValueChange = { searchText = it; searchCity(it) }, placeholder = { Text("輸入城市...", fontSize = 14.sp) }, leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp)) }, singleLine = true, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)) }
                         Divider()
-
-                        // (B) 回到現在位置選項
-                        DropdownMenuItem(
-                            text = { Text("📍 回到現在位置", fontWeight = FontWeight.Bold) },
-                            onClick = {
-                                selectedCityName = "現在位置"
-                                getCurrentLocation()
-                                isMenuExpanded = false
-                            }
-                        )
-
+                        DropdownMenuItem(text = { Text("📍 回到現在位置", fontWeight = FontWeight.Bold) }, onClick = { selectedCityName = "現在位置"; getCurrentLocation(); isMenuExpanded = false })
                         Divider()
-
-                        // (C) 城市列表
-                        if (isSearching) {
-                            DropdownMenuItem(text = { Text("搜尋中...") }, onClick = {})
-                        } else if (searchResults.isNotEmpty()) {
-                            searchResults.forEach { city ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(city.name, fontWeight = FontWeight.Bold)
-                                            Text(city.country, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedCityName = city.name
-                                        currentLat = city.latitude
-                                        currentLon = city.longitude
-                                        searchText = ""
-                                        isMenuExpanded = false
-                                    }
-                                )
-                            }
-                        } else if (searchText.isNotEmpty()) {
-                            DropdownMenuItem(text = { Text("無結果", color = Color.Gray) }, onClick = {})
-                        } else {
-                            // 顯示預設城市 (當搜尋為空時)
-                            defaultCities.forEach { (name, coords) ->
-                                DropdownMenuItem(
-                                    text = { Text(name) },
-                                    onClick = {
-                                        selectedCityName = name
-                                        currentLat = coords.first
-                                        currentLon = coords.second
-                                        isMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                        if (isSearching) DropdownMenuItem(text = { Text("搜尋中...") }, onClick = {}) else if (searchResults.isNotEmpty()) searchResults.forEach { city -> DropdownMenuItem(text = { Column { Text(city.name, fontWeight = FontWeight.Bold); Text(city.country, style = MaterialTheme.typography.bodySmall, color = Color.Gray) } }, onClick = { selectedCityName = city.name; currentLat = city.latitude; currentLon = city.longitude; searchText = ""; isMenuExpanded = false }) } else if (searchText.isNotEmpty()) DropdownMenuItem(text = { Text("無結果", color = Color.Gray) }, onClick = {}) else defaultCities.forEach { (name, coords) -> DropdownMenuItem(text = { Text(name) }, onClick = { selectedCityName = name; currentLat = coords.first; currentLon = coords.second; isMenuExpanded = false }) }
                     }
                 }
             }
-
-            // 天氣列表
-            if (isLoading) {
-                Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = JapaneseColor.Primary)
-                }
-            } else {
+            if (isLoading) Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.size(24.dp), color = JapaneseColor.Primary) } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     weatherDataList.take(7).forEach { day ->
-                        Column(
-                            modifier = Modifier.width(44.dp).clickable { selectedDayForDetail = day },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                        Column(modifier = Modifier.width(44.dp).clickable { selectedDayForDetail = day }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(day.weekdayLabel, style = MaterialTheme.typography.labelSmall, color = Color(0xFF6B7280))
                             Text(day.iconEmoji, style = MaterialTheme.typography.titleMedium)
                             Text(day.maxTemp, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
@@ -773,31 +669,76 @@ fun WeeklyWeatherCardWithCitySelector() {
     }
 }
 
+// --- Weather Data Classes ---
+// ✅ [修改] 詳情 Dialog (移除 AQI 相關 UI)
 @Composable
 fun WeatherDetailDialog(city: String, day: UiDailyWeather, onDismiss: () -> Unit) {
+
+    fun getWeatherAdvice(day: UiDailyWeather): String {
+        val advices = mutableListOf<String>()
+        if (day.pop > 50) advices.add("☔ 降雨機率高，出門記得帶傘。")
+        if (day.uvIndex >= 7) advices.add("🧴 紫外線強，請注意防曬。")
+        // 移除 AQI 判斷
+        if (day.maxTemp.replace("°","").toIntOrNull() ?: 0 > 32) advices.add("🥤 天氣炎熱，多喝水預防中暑。")
+        if (day.minTemp.replace("°","").toIntOrNull() ?: 0 < 15) advices.add("🧣 氣溫較低，請做好保暖。")
+        if (day.windSpeed > 30) advices.add("🍃 風勢較大，請注意安全。")
+        if (advices.isEmpty()) advices.add("✨ 天氣不錯，適合出遊！")
+        return advices.joinToString("\n")
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("關閉") } },
-        title = { Text("$city ${day.dateLabel}（${day.weekdayLabel}）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
+        title = { Text("$city ${day.dateLabel} (${day.weekdayLabel})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(day.iconEmoji, style = MaterialTheme.typography.displayMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                    Text(day.iconEmoji, style = MaterialTheme.typography.displayLarge)
                     Spacer(Modifier.width(16.dp))
                     Column {
-                        Text("溫度：${day.minTemp} ~ ${day.maxTemp}", style = MaterialTheme.typography.titleMedium, color = Color(0xFF1D4ED8), fontWeight = FontWeight.Bold)
-                        Text("降雨機率：${day.pop}%", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+                        Text("${day.minTemp} - ${day.maxTemp}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
+                        Text(day.description, style = MaterialTheme.typography.bodyLarge, color = Color.Gray)
                     }
                 }
                 Divider()
-                Text(day.description, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF374151))
-                Surface(color = Color(0xFFF3F4F6), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text("💡 小提醒：實際天氣請以當地即時預報為主。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7280), modifier = Modifier.padding(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        DetailItem(Icons.Outlined.Thermostat, "體感", "${day.apparentMin}°~${day.apparentMax}°")
+                        DetailItem(Icons.Outlined.WaterDrop, "降雨", "${day.pop}%")
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        DetailItem(Icons.Outlined.WbSunny, "紫外線", "${day.uvIndex}")
+                        DetailItem(Icons.Outlined.Air, "風速", "${day.windSpeed} km/h (${day.windDirection})")
+                    }
+                    // 移除 AQI Row
+                }
+                Surface(color = Color(0xFFFFF7ED), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Lightbulb, null, tint = Color(0xFFEA580C), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("貼心提醒", style = MaterialTheme.typography.labelMedium, color = Color(0xFFEA580C), fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(getWeatherAdvice(day), style = MaterialTheme.typography.bodySmall, color = Color(0xFF9A3412))
+                    }
                 }
             }
         },
-        containerColor = Color.White, shape = RoundedCornerShape(20.dp)
+        containerColor = Color.White, shape = RoundedCornerShape(24.dp)
     )
+}
+
+@Composable
+fun DetailItem(icon: ImageVector, label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(130.dp)) {
+        Icon(icon, null, tint = Color.Gray, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 // --- WeatherWidget (舊版轉接) ---

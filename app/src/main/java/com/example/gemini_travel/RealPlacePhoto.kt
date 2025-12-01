@@ -1,6 +1,7 @@
 package com.example.gemini_travel
 
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import com.google.android.libraries.places.api.net.FetchPhotoRequest
 import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -39,29 +41,30 @@ import kotlin.coroutines.suspendCoroutine
 fun RealPlacePhoto(
     placeName: String,
     location: String,
-    photoIndex: Int = 0, // 支援指定第幾張照片
+    photoIndex: Int = 0, // 指定要拿第幾張
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var photoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isLoading by remember { mutableStateOf(true) }
 
-    // ⚠️ 關鍵修正：將變數直接傳入 LaunchedEffect
-    // 當 placeName, location 或 photoIndex 改變時，這裡會強制重新執行
+    // 用來監聽變化
     LaunchedEffect(placeName, location, photoIndex) {
         isLoading = true
-        photoBitmap = null // 🔥 修正：先清空舊圖，避免切換 Tab 時顯示錯誤的照片
+        photoBitmap = null
 
         withContext(Dispatchers.IO) {
             try {
                 if (!Places.isInitialized()) {
-                    // 防呆：確保 Places 已初始化
+                    // 確保初始化
                 }
                 val placesClient = Places.createClient(context)
 
-                // 1. 搜尋地點 ID
-                // 搜尋字串：店名 + 地區 (增加準確度)
-                val query = "$placeName $location"
+                // 1. 搜尋 Place ID
+                // 簡單過濾掉常見的動詞，提高搜尋成功率
+                val cleanName = placeName.replace("參觀", "").replace("前往", "").replace("品嚐", "").trim()
+                val query = "$cleanName $location"
+
                 val token = AutocompleteSessionToken.newInstance()
                 val findRequest = FindAutocompletePredictionsRequest.builder()
                     .setSessionToken(token)
@@ -79,12 +82,10 @@ fun RealPlacePhoto(
 
                     val metadataList = placeResponse.place.photoMetadatas
 
-                    // 根據 index 抓取對應照片
-                    val photoMetadata = if (!metadataList.isNullOrEmpty() && photoIndex < metadataList.size) {
-                        metadataList[photoIndex]
-                    } else {
-                        null
-                    }
+                    // 🔥 修正邏輯：嘗試取得指定 index 的照片，如果沒有，就拿第一張 (index 0) 當作備用
+                    val targetIndex = if (!metadataList.isNullOrEmpty() && photoIndex < metadataList.size) photoIndex else 0
+
+                    val photoMetadata = if (!metadataList.isNullOrEmpty()) metadataList[targetIndex] else null
 
                     if (photoMetadata != null) {
                         // 3. 下載真實照片
@@ -95,6 +96,8 @@ fun RealPlacePhoto(
                         val photoResponse = placesClient.fetchPhoto(photoRequest).await()
                         photoBitmap = photoResponse.bitmap
                     }
+                } else {
+                    Log.w("RealPlacePhoto", "找不到地點: $query")
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -116,7 +119,6 @@ fun RealPlacePhoto(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            // 載入中或無照片時的顯示
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Gray, strokeWidth = 2.dp)

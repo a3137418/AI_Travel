@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +52,7 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
 
     // 控制 Dialog 狀態
     var showFormDialog by remember { mutableStateOf(false) }
-    var editingTrip by remember { mutableStateOf<Trip?>(null) } // 儲存要編輯的行程
+    var editingTrip by remember { mutableStateOf<Trip?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
     val tabs = listOf("列表模式", "月曆模式")
@@ -207,7 +208,6 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
             }
         }
 
-        // 右下角 FAB
         FloatingActionButton(
             onClick = {
                 editingTrip = null
@@ -236,17 +236,15 @@ fun TripFormDialog(
     var budgetStr by remember { mutableStateOf(initialTrip?.totalBudget?.toInt()?.toString() ?: "") }
     var selectedEmoji by remember { mutableStateOf(initialTrip?.coverEmoji ?: "✈️") }
 
-    // 圖片狀態
     var customCoverUrl by remember { mutableStateOf(initialTrip?.customCoverUrl ?: "") }
     var isUploading by remember { mutableStateOf(false) }
 
-    // 定義 Emoji 列表
+    // ✅ 定義 emojis (避免 Unresolved reference)
     val emojis = listOf("✈️", "🚄", "🚗", "🏝️", "🏔️", "🎡", "🍜", "🛍️")
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // 圖片選擇器
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -264,7 +262,6 @@ fun TripFormDialog(
         }
     }
 
-    // 日期處理
     val formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd")
     var startDate by remember { mutableStateOf<LocalDate?>(null) }
     var endDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -273,7 +270,8 @@ fun TripFormDialog(
     LaunchedEffect(initialTrip) {
         val range = initialTrip?.dateRange
         if (!range.isNullOrBlank()) {
-            val delim = listOf("~", "-", "－", "—", "至").firstOrNull { range.contains(it) }
+            val delimiters = listOf("~", "-", "－", "—", "至")
+            val delim = delimiters.firstOrNull { range.contains(it) }
             if (delim != null) {
                 val parts = range.split(delim).map { it.trim() }
                 startDate = runCatching { LocalDate.parse(parts.getOrNull(0), formatter) }.getOrNull()
@@ -299,13 +297,17 @@ fun TripFormDialog(
     }
 
     fun showDateRangePicker() {
-        DatePickerDialog(context, { _, sy, sm, sd ->
-            val start = LocalDate.of(sy, sm + 1, sd)
-            DatePickerDialog(context, { _, ey, em, ed ->
-                val end = LocalDate.of(ey, em + 1, ed)
-                if (end.isBefore(start)) { startDate = end; endDate = start } else { startDate = start; endDate = end }
-            }, sy, sm, sd).show()
-        }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
+        DatePickerDialog(
+            context,
+            { _, sy, sm, sd ->
+                val start = LocalDate.of(sy, sm + 1, sd)
+                DatePickerDialog(
+                    context,
+                    { _, ey, em, ed ->
+                        val end = LocalDate.of(ey, em + 1, ed)
+                        if (end.isBefore(start)) { startDate = end; endDate = start } else { startDate = start; endDate = end }
+                    }, sy, sm, sd).show()
+            }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
     }
 
     AlertDialog(
@@ -316,7 +318,6 @@ fun TripFormDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                // --- 封面照片設定區 ---
                 Text("封面照片", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
 
                 Box(
@@ -331,28 +332,17 @@ fun TripFormDialog(
                     if (isUploading) {
                         CircularProgressIndicator(color = Color.White)
                     } else if (customCoverUrl.isNotBlank()) {
-                        // 顯示自訂圖片
                         AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(customCoverUrl)
-                                .crossfade(true)
-                                .build(),
+                            model = ImageRequest.Builder(LocalContext.current).data(customCoverUrl).crossfade(true).build(),
                             contentDescription = "Cover",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                         IconButton(
                             onClick = { customCoverUrl = "" },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                                .size(32.dp)
-                        ) {
-                            Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                        }
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).size(32.dp)
+                        ) { Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
                     } else {
-                        // 顯示系統預設 (RealPlacePhoto)
                         if (destination.isNotBlank()) {
                             RealPlacePhoto(placeName = destination, location = "", modifier = Modifier.fillMaxSize())
                         } else {
@@ -370,7 +360,7 @@ fun TripFormDialog(
                     }
                 }
 
-                // 圖片網址輸入框 (讓功能完整)
+                // ✅ 網址輸入框 (行程封面)
                 OutlinedTextField(
                     value = customCoverUrl,
                     onValueChange = { customCoverUrl = it },
@@ -404,7 +394,6 @@ fun TripFormDialog(
 
                 OutlinedTextField(budgetStr, { if (it.all { c -> c.isDigit() }) budgetStr = it }, label = { Text("總預算") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
 
-                // Emoji 選擇區
                 Text("代表圖示 (Icon)", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     emojis.forEach { emoji ->
@@ -448,7 +437,6 @@ fun TripItem(
 ) {
     JapaneseCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 圖片顯示邏輯：有自訂圖 ? 自訂圖 : 預設 RealPlacePhoto
             Box(
                 modifier = Modifier
                     .size(80.dp)
