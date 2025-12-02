@@ -43,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.location.Geocoder
+import android.util.Log
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import java.util.UUID
@@ -82,27 +83,28 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
                     title,
                     desc,
                     type,
-                    customPhotoUrl = null, // 不再使用單一照片
                     photoUrls = photoUrls  // ✅ 使用照片列表
                 )
             )
             showAddEventDialog = false
         }
     }
-    // 編輯活動
+    // 編輯模式下已修復：
     if (editingEvent != null) {
         EventEditDialog(
-            editingEvent,
+            editingEvent,  // ✅ initialEvent != null，表示編輯模式
             trip.destination,
             { editingEvent = null }
         ) { title, time, desc, type, photoUrls ->
-            MockData.addTripEvent(
+            // ❌ 這裡的 onConfirm 回調不會被調用
+            // 因為在 EventEditDialog 的保存按鈕中會直接調用 MockData.updateTripEvent
+            // 所以這個回調可以移除或改為只在新增時使用
+            MockData.updateTripEvent(
                 editingEvent!!.copy(
                     title = title,
                     time = time,
                     description = desc,
                     type = type,
-                    customPhotoUrl = null,
                     photoUrls = photoUrls
                 )
             )
@@ -166,56 +168,71 @@ fun EventEditDialog(
     initialEvent: TripEvent?,
     locationContext: String,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, EventType, List<String>) -> Unit // ✅ 改為 List<String>
+    onConfirm: (String, String, String, EventType, List<String>) -> Unit
 ) {
     var title by remember { mutableStateOf(initialEvent?.title ?: "") }
     var description by remember { mutableStateOf(initialEvent?.description ?: "") }
     var time by remember { mutableStateOf(initialEvent?.time ?: "09:00") }
     var selectedType by remember { mutableStateOf(initialEvent?.type ?: EventType.ATTRACTION) }
 
-    // ✅ 改用 List 管理多張照片
     var photoUrls by remember { mutableStateOf(initialEvent?.getAllPhotos() ?: emptyList()) }
     var isUploading by remember { mutableStateOf(false) }
+    var isDeletingPhoto by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // ✅ 照片選擇器 - 支援多選
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
+    ) { uris ->
         if (uris.isNotEmpty()) {
             scope.launch {
                 isUploading = true
-                val newUrls = mutableListOf<String>()
-
-                uris.forEach { uri ->
-                    val downloadUrl = PhotoManager.uploadPhoto(
-                        uri,
-                        initialEvent?.id ?: UUID.randomUUID().toString()
-                    )
-                    if (downloadUrl != null) {
-                        newUrls.add(downloadUrl)
-                    }
-                }
-
+                val newUrls = PhotoManager.uploadImages(uris)
                 if (newUrls.isNotEmpty()) {
                     photoUrls = photoUrls + newUrls
+                    Toast.makeText(context, "已上傳 ${newUrls.size} 張照片", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
                 }
-
                 isUploading = false
             }
         }
     }
 
-    // ✅ 刪除照片
+    // ====== 同時修改刪除照片函數 ======
     fun deletePhotoAt(index: Int) {
+        val urlToDelete = photoUrls[index]
+
         scope.launch {
-            val urlToDelete = photoUrls[index]
-            PhotoManager.deletePhoto(urlToDelete)
-            photoUrls = photoUrls.toMutableList().apply { removeAt(index) }
+            isDeletingPhoto = true
+
+            Log.d("EventEdit", "🗑️ 準備刪除照片: $urlToDelete")
+
+            // Step 1: 從 Firebase Storage 刪除檔案
+            val deleted = PhotoManager.deletePhoto(urlToDelete)
+
+            if (deleted) {
+                // Step 2: 從 UI 列表中移除
+                photoUrls = photoUrls.toMutableList().apply { removeAt(index) }
+                Log.d("EventEdit", "✅ 照片已從 UI 移除，剩餘: ${photoUrls.size}")
+
+                // ✅ Step 3: 立即同步更新 MockData（重要！）
+                if (initialEvent != null) {
+                    val updatedEvent = initialEvent.copy(
+                        photoUrls = photoUrls
+                    )
+                    MockData.updateTripEvent(updatedEvent)
+                    Log.d("EventEdit", "✅ MockData 已即時更新")
+                }
+
+                Toast.makeText(context, "照片已刪除", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "刪除失敗", Toast.LENGTH_SHORT).show()
+                Log.e("EventEdit", "❌ 照片刪除失敗")
+            }
+
+            isDeletingPhoto = false
         }
     }
 
@@ -232,11 +249,13 @@ fun EventEditDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                // ✅ 照片網格顯示
-                Text("活動照片", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
+                Text(
+                    "活動照片",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = JapaneseColor.TextSecondary
+                )
 
                 if (photoUrls.isEmpty() && !isUploading) {
-                    // 顯示 Google Maps 預設照片（僅當沒有任何照片時）
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -252,28 +271,15 @@ fun EventEditDialog(
                                 location = locationContext,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            Surface(
-                                color = JapaneseColor.Primary.copy(0.8f),
-                                shape = RoundedCornerShape(topStart = 12.dp, bottomEnd = 12.dp),
-                                modifier = Modifier.align(Alignment.TopStart)
-                            ) {
-                                Text(
-                                    "預設",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.CloudUpload, null, tint = Color.White)
                                 Spacer(Modifier.height(4.dp))
-                                Text("點擊上傳照片", color = Color.White)
+                                Text("點撳上傳照片", color = Color.White)
                             }
                         }
                     }
                 } else {
-                    // ✅ 照片網格
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         photoUrls.chunked(3).forEach { rowPhotos ->
                             Row(
@@ -281,6 +287,8 @@ fun EventEditDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 rowPhotos.forEachIndexed { _, photoUrl ->
+                                    val photoIndex = photoUrls.indexOf(photoUrl)
+
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -298,26 +306,36 @@ fun EventEditDialog(
                                             modifier = Modifier.fillMaxSize()
                                         )
 
-                                        // 刪除按鈕
                                         IconButton(
-                                            onClick = { deletePhotoAt(photoUrls.indexOf(photoUrl)) },
+                                            onClick = {
+                                                Log.d("EventEdit", "🗑️ 點擊刪除按鈕: index=$photoIndex, url=$photoUrl")
+                                                deletePhotoAt(photoIndex)
+                                            },
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .padding(4.dp)
-                                                .size(24.dp)
-                                                .background(Color.Black.copy(0.5f), CircleShape)
+                                                .size(28.dp)
+                                                .background(Color.Black.copy(0.6f), CircleShape),
+                                            enabled = !isDeletingPhoto
                                         ) {
-                                            Icon(
-                                                Icons.Default.Close,
-                                                null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
-                                            )
+                                            if (isDeletingPhoto) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = Color.White
+                                                )
+                                            } else {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    "刪除照片",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
 
-                                // 填充空格
                                 repeat(3 - rowPhotos.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
@@ -326,31 +344,28 @@ fun EventEditDialog(
                     }
                 }
 
-                // ✅ 上傳按鈕
-                if (photoUrls.isNotEmpty() || isUploading) {
-                    OutlinedButton(
-                        onClick = { photoPickerLauncher.launch("image/*") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isUploading
-                    ) {
-                        if (isUploading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("上傳中...")
-                        } else {
-                            Icon(Icons.Default.AddPhotoAlternate, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("新增更多照片")
-                        }
+                OutlinedButton(
+                    onClick = { photoPickerLauncher.launch("image/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isUploading && !isDeletingPhoto
+                ) {
+                    if (isUploading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("上傳中...")
+                    } else {
+                        Icon(Icons.Default.AddPhotoAlternate, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (photoUrls.isEmpty()) "上傳照片" else "新增更多照片")
                     }
                 }
 
                 Divider()
 
-                // 其他輸入框（標題、時間、描述等）
+                // 其他輸入框保持不變
                 OutlinedTextField(
                     title,
                     { title = it },
@@ -376,7 +391,6 @@ fun EventEditDialog(
                     maxLines = 3
                 )
 
-                // 類型選擇
                 Text("類型", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EventType.entries.forEach { type ->
@@ -419,20 +433,48 @@ fun EventEditDialog(
                 }
             }
         },
+        // ✅ 修復 EventEditDialog 中的保存按鈕邏輯
+
         confirmButton = {
             Button(
                 onClick = {
                     if (title.isNotEmpty()) {
-                        onConfirm(title, time, description, selectedType, photoUrls)
+                        Log.d("EventEdit", "💾 保存活動，照片數量: ${photoUrls.size}")
+
+                        // ✅ 關鍵修復：根據編輯或新增模式分別處理
+                        if (initialEvent != null) {
+                            // 編輯模式：直接更新 MockData
+                            val updatedEvent = initialEvent.copy(
+                                title = title,
+                                time = time,
+                                description = description,
+                                type = selectedType,
+                                photoUrls = photoUrls   // ✅ 使用新照片列表
+                            )
+
+                            Log.d("EventEdit", "📝 編輯模式：更新活動到 MockData")
+                            MockData.updateTripEvent(updatedEvent)
+
+                        } else {
+                            // 新增模式：調用回調函數
+                            Log.d("EventEdit", "➕ 新增模式：透過回調建立活動")
+                            onConfirm(title, time, description, selectedType, photoUrls)
+                        }
+
+                        onDismiss()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
+                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary),
+                enabled = !isUploading && !isDeletingPhoto
             ) {
-                Text("儲存")
+                Text("保存")
             }
         },
         dismissButton = {
-            TextButton(onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isUploading && !isDeletingPhoto
+            ) {
                 Text("取消", color = Color.Gray)
             }
         },
@@ -524,21 +566,55 @@ fun EventDetailMapDialog(event: TripEvent, locationContext: String, onDismiss: (
                             allPhotos.chunked(2).forEach { rowPhotos ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     rowPhotos.forEach { photoUrl ->
-                                        AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(photoUrl).crossfade(true).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).height(150.dp).clip(RoundedCornerShape(12.dp)))
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalContext.current)
+                                                .data(photoUrl)
+                                                .crossfade(true)
+                                                .build(),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(150.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                        )
                                     }
                                     if (rowPhotos.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
                     } else {
+                        // 沒有照片時顯示預設圖片
                         Row(modifier = Modifier.fillMaxWidth().height(160.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(2f).fillMaxHeight().clip(RoundedCornerShape(12.dp))) { RealPlacePhoto(placeName = event.title, location = locationContext, photoIndex = 0, modifier = Modifier.fillMaxSize()) }
+                            Box(Modifier.weight(2f).fillMaxHeight().clip(RoundedCornerShape(12.dp))) {
+                                RealPlacePhoto(
+                                    placeName = event.title,
+                                    location = locationContext,
+                                    photoIndex = 0,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))) { RealPlacePhoto(placeName = event.title, location = locationContext, photoIndex = 1, modifier = Modifier.fillMaxSize()) }
-                                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))) { RealPlacePhoto(placeName = event.title, location = locationContext, photoIndex = 2, modifier = Modifier.fillMaxSize()) }
+                                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
+                                    RealPlacePhoto(
+                                        placeName = event.title,
+                                        location = locationContext,
+                                        photoIndex = 1,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
+                                    RealPlacePhoto(
+                                        placeName = event.title,
+                                        location = locationContext,
+                                        photoIndex = 2,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(8.dp)); Text("照片來源：Google Maps", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                        Spacer(Modifier.height(8.dp))
+                        Text("照片來源：Google Maps", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     }
                 }
             }
@@ -556,10 +632,25 @@ fun TimelineItem(event: TripEvent, locationContext: String, onClick: () -> Unit,
             JapaneseCard(onClick = onClick, onLongClick = onLongClick) {
                 Row(modifier = Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.Top) {
                     Box(modifier = Modifier.width(80.dp).height(80.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFEEEEEE))) {
-                        if (!event.customPhotoUrl.isNullOrBlank()) {
-                            AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(event.customPhotoUrl).crossfade(true).build(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (event.photoUrls.isNotEmpty()) {
+                            // 顯示第一張照片
+                            AsyncImage(
+                                model = ImageRequest.Builder(LocalContext.current)
+                                    .data(event.photoUrls[0])
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         } else {
-                            RealPlacePhoto(placeName = event.title, location = locationContext, photoIndex = 0, modifier = Modifier.fillMaxSize())
+                            // 沒有照片時顯示預設圖
+                            RealPlacePhoto(
+                                placeName = event.title,
+                                location = locationContext,
+                                photoIndex = 0,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
                     Spacer(Modifier.width(12.dp))

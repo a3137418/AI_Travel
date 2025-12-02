@@ -3,6 +3,7 @@ package com.example.gemini_travel
 import android.app.DatePickerDialog
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -251,11 +252,18 @@ fun TripFormDialog(
         if (uri != null) {
             scope.launch {
                 isUploading = true
-                val downloadUrl = ImageUploader.uploadImage(uri)
-                if (downloadUrl != null) {
-                    customCoverUrl = downloadUrl
-                } else {
-                    Toast.makeText(context, "圖片上傳失敗", Toast.LENGTH_SHORT).show()
+                try {
+                    // ✅ 使用 PhotoManager.uploadImage（單張上傳）
+                    val uploadedUrl = PhotoManager.uploadImage(uri)
+                    if (uploadedUrl != null) {
+                        customCoverUrl  = uploadedUrl
+                        Toast.makeText(context, "封面已上傳", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    Log.e("TripForm", "上傳錯誤: ${e.message}")
+                    Toast.makeText(context, "上傳出錯", Toast.LENGTH_SHORT).show()
                 }
                 isUploading = false
             }

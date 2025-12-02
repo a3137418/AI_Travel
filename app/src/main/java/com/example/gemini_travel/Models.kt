@@ -52,6 +52,9 @@ data class Expense(
     val date: String = ""
 )
 
+// ===== 1. TripEvent 數據類別修改 =====
+// 移除 customPhotoUrl（舊系統），只使用 photoUrls（新系統）
+// 確保 TripEvent 的定義是：
 data class TripEvent(
     val id: String = "",
     val tripId: String = "",
@@ -59,19 +62,12 @@ data class TripEvent(
     val time: String = "",
     val title: String = "",
     val description: String = "",
-    val type: EventType = EventType.ATTRACTION,
-    val customPhotoUrl: String? = null, // 保留單一自訂照片（向後兼容）
-    val photoUrls: List<String> = emptyList() // ✅ 新增：多張照片列表
+    val type: EventType = EventType.OTHER,
+    val photoUrls: List<String> = emptyList(),  // ✅ 只使用這個
+    // ❌ 移除或廢棄： val customPhotoUrl: String? = null
 ) {
-    // ✅ 取得所有照片（包含自訂和使用者上傳）
-    fun getAllPhotos(): List<String> {
-        val photos = mutableListOf<String>()
-        if (!customPhotoUrl.isNullOrBlank()) {
-            photos.add(customPhotoUrl)
-        }
-        photos.addAll(photoUrls)
-        return photos
-    }
+    // 獲取所有照片（簡化版本）
+    fun getAllPhotos(): List<String> = photoUrls
 }
 
 // ✅ 豐富活動類型 (共 8 種)
@@ -123,17 +119,19 @@ data class UserProfile(
 
 // ✅ [新增] 照片來源分類 (用於相簿管理)
 enum class PhotoSource {
-    TRIP_COVER, // 行程封面
-    EVENT,      // 活動照片
-    GALLERY     // 單純上傳到相簿
+    GALLERY,      // 手動上傳到相簿
+    TRIP_COVER,   // 行程封面（已廢棄，不再使用）
+    EVENT         // 活動照片（不在相簿中顯示）
 }
 
 // ✅ [新增] 相簿顯示用的資料物件
+// ===== 3. PhotoItem 數據類別修改 =====
 data class PhotoItem(
     val url: String,
     val source: PhotoSource,
-    val id: String, // 對應 TripID, EventID 或 GalleryDocID
-    val title: String = "" // 顯示名稱 (例如行程名)
+    val id: String,  // Firestore 文件 ID 或活動 ID
+    val title: String,
+    val galleryDocId: String? = null  // ✅ 新增：追蹤 gallery collection 中的文件 ID
 )
 
 // ✅ [新增] 儲存於 Firestore "gallery" 集合的物件

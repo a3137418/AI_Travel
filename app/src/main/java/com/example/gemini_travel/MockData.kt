@@ -91,7 +91,9 @@ object MockData {
         // 2. Events (更新時同步刷新相簿)
         listeners.add(userRef.collection("events").addSnapshotListener { s, _ ->
             val list = s?.toObjects(TripEvent::class.java) ?: emptyList()
-            tripEvents.clear(); tripEvents.addAll(list); tripEvents.sortBy { it.time }
+            tripEvents.clear()
+            tripEvents.addAll(list)
+            tripEvents.sortBy { it.time }
             refreshPhotoGallery()
         })
 
@@ -140,40 +142,76 @@ object MockData {
         })
     }
 
-    // 整合相簿
-    // ✅ 整合所有照片來源
-    private fun refreshPhotoGallery() {
+    /**
+     * ✅ 問題2修復：活動照片不應出現在"手動相簿"中
+     * 只在相簿中顯示手動上傳的照片，活動照片另外管理
+     */
+    fun refreshPhotoGallery() {
         if (userId.isEmpty()) return
         val userRef = db.collection("users").document(userId)
 
-        // 必須非同步讀取 gallery，這裡簡化流程，直接在 listener 觸發時重新抓取
         userRef.collection("gallery").get().addOnSuccessListener { snapshot ->
             val galleryDocs = snapshot.toObjects(GalleryDoc::class.java)
 
             val combined = mutableListOf<PhotoItem>()
 
-            // 1. 手動上傳的
+            // ✅ 只包含手動上傳的照片
             galleryDocs.forEach { doc ->
-                combined.add(PhotoItem(doc.url, PhotoSource.GALLERY, doc.id, "相簿上傳"))
-            }
-
-            // 2. 行程封面
-            trips.forEach { trip ->
-                if (!trip.customCoverUrl.isNullOrBlank()) {
-                    combined.add(PhotoItem(trip.customCoverUrl, PhotoSource.TRIP_COVER, trip.id, trip.name))
-                }
-            }
-
-            // 3. 活動照片
-            tripEvents.forEach { event ->
-                if (!event.customPhotoUrl.isNullOrBlank()) {
-                    combined.add(PhotoItem(event.customPhotoUrl, PhotoSource.EVENT, event.id, event.title))
+                if (!doc.url.isNullOrBlank() && !doc.url.startsWith("data:")) {
+                    combined.add(
+                        PhotoItem(
+                            doc.url,
+                            PhotoSource.GALLERY,
+                            doc.id,
+                            "相簿上傳"
+                        )
+                    )
                 }
             }
 
             allUserPhotos.clear()
-            allUserPhotos.addAll(combined.reversed()) // 新的在前面 (簡單排序)
+            allUserPhotos.addAll(combined.reversed())
+
+            Log.d("MockData", "✅ 相簿已刷新，共 ${allUserPhotos.size} 張照片")
         }
+    }
+
+    /**
+     * ✅ 問題2修復：新增 PhotoItem 欄位來追蹤 Firestore 文件 ID
+     */
+    fun deleteGalleryPhoto(photoId: String) {
+        if (userId.isEmpty()) return
+
+        Log.d("MockData", "🗑️ 刪除相簿照片: $photoId")
+
+        // 先找到對應的 URL
+        val photoItem = allUserPhotos.find { it.id == photoId }
+        if (photoItem != null) {
+            // Step 1: 刪除 Firebase Storage 中的檔案
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val storageDeleted = PhotoManager.deletePhoto(photoItem.url)
+                    if (storageDeleted) {
+                        Log.d("MockData", "✅ Storage 檔案已刪除")
+                    }
+                } catch (e: Exception) {
+                    Log.e("MockData", "❌ Storage 刪除失敗: ${e.message}")
+                }
+            }
+        }
+
+        // Step 2: 刪除 Firestore 文件
+        db.collection("users").document(userId)
+            .collection("gallery")
+            .document(photoId)
+            .delete()
+            .addOnSuccessListener {
+                Log.d("MockData", "✅ Firestore 文件已刪除")
+                refreshPhotoGallery()
+            }
+            .addOnFailureListener { e ->
+                Log.e("MockData", "❌ Firestore 刪除失敗: ${e.message}")
+            }
     }
 
     // ✅ 新增照片到相簿 (手動上傳)
@@ -211,10 +249,10 @@ object MockData {
                 }
             }
             PhotoSource.EVENT -> {
-                // 清空 Event 的 customPhotoUrl
+                // ✅ 修正：不要設置 customPhotoUrl，改為清空 photoUrls
                 val event = tripEvents.find { it.id == item.id }
                 if (event != null) {
-                    addTripEvent(event.copy(customPhotoUrl = null)) // addTripEvent = set (update)
+                    updateTripEvent(event.copy(photoUrls = emptyList()))
                 }
             }
         }
@@ -235,24 +273,104 @@ object MockData {
 
     // Trip CRUD
     fun addTrip(t: Trip) = saveData("trips", t.id, t)
-    fun updateTrip(t: Trip) = saveData("trips", t.id, t)
-    // ✅ 新增：刪除行程時清理所有照片
+    // ✅ 修改：updateTrip 應該自動刷新相簿
+    fun updateTrip(t: Trip) {
+        saveData("trips", t.id, t)
+        refreshPhotoGallery() // 添加自動刷新
+    }
     fun deleteTrip(tripId: String) {
-        // 刪除該行程的所有活動照片
+        Log.d("MockData", "🗑️ 刪除行程: $tripId")
+
         val eventsToDelete = tripEvents.filter { it.tripId == tripId }
+
         CoroutineScope(Dispatchers.IO).launch {
-            eventsToDelete.forEach { event ->
-                event.getAllPhotos().forEach { photoUrl ->
-                    PhotoManager.deletePhoto(photoUrl)
+            try {
+                eventsToDelete.forEach { event ->
+                    val photos = event.photoUrls
+                    if (photos.isNotEmpty()) {
+                        val deletedCount = PhotoManager.deletePhotos(photos)
+                        Log.d("MockData", "✅ 活動 ${event.title} 已刪除照片: $deletedCount/${photos.size}")
+                    }
+                    PhotoManager.deleteEventFolder(event.id)
                 }
+            } catch (e: Exception) {
+                Log.e("MockData", "❌ 批量刪除照片失敗: ${e.message}")
             }
         }
 
-        // 刪除行程和相關數據
         tripEvents.removeAll { it.tripId == tripId }
         tickets.removeAll { it.tripId == tripId }
         expenses.removeAll { it.tripId == tripId }
         trips.removeIf { it.id == tripId }
+
+        deleteData("trips", tripId)
+        Log.d("MockData", "✅ 行程已刪除")
+    }
+    /**
+     * ✅ 問題4修復：刪除活動時不影響相簿計數
+     */
+    fun deleteTripEvent(eventId: String) {
+        val event = tripEvents.find { it.id == eventId }
+        if (event != null) {
+            Log.d("MockData", "🗑️ 刪除活動: ${event.title}, 照片: ${event.photoUrls.size}")
+
+            // 在背景刪除所有照片
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val photos = event.photoUrls
+                    if (photos.isNotEmpty()) {
+                        val deletedCount = PhotoManager.deletePhotos(photos)
+                        Log.d("MockData", "✅ 刪除照片: $deletedCount/${photos.size}")
+                    }
+                    PhotoManager.deleteEventFolder(event.id)
+                } catch (e: Exception) {
+                    Log.e("MockData", "❌ 刪除照片失敗: ${e.message}")
+                }
+            }
+
+            // 從列表和 Firestore 移除
+            tripEvents.remove(event)
+            deleteData("events", eventId)
+
+            Log.d("MockData", "✅ 活動已刪除")
+        }
+    }
+
+    /**
+     * ✅ 問題4修復：活動照片和手動相簿分開管理
+     */
+    fun updateTripEvent(updatedEvent: TripEvent) {
+        val index = tripEvents.indexOfFirst { it.id == updatedEvent.id }
+        if (index != -1) {
+            val oldEvent = tripEvents[index]
+
+            // 找出被刪除的照片
+            val oldPhotos = oldEvent.photoUrls.toSet()  // ✅ 移除 customPhotoUrl
+            val newPhotos = updatedEvent.photoUrls.toSet()
+            val deletedPhotos = oldPhotos - newPhotos
+
+            Log.d("MockData", "📝 更新活動: ${updatedEvent.title}")
+            Log.d("MockData", "  舊照片: ${oldPhotos.size}, 新照片: ${newPhotos.size}, 刪除: ${deletedPhotos.size}")
+
+            // 在背景刪除舊照片
+            if (deletedPhotos.isNotEmpty()) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val deletedCount = PhotoManager.deletePhotos(deletedPhotos.toList())
+                        Log.d("MockData", "✅ 刪除舊照片: $deletedCount/${deletedPhotos.size}")
+                    } catch (e: Exception) {
+                        Log.e("MockData", "❌ 刪除舊照片失敗: ${e.message}")
+                    }
+                }
+            }
+
+            // 更新內存
+            tripEvents[index] = updatedEvent
+
+            // 同步到 Firestore
+            saveData("events", updatedEvent.id, updatedEvent)
+            Log.d("MockData", "✅ 活動已更新")
+        }
     }
     fun getTrip(id: String) = trips.find { it.id == id }
 
@@ -297,19 +415,9 @@ object MockData {
 
     // Event CRUD
     fun addTripEvent(e: TripEvent) = saveData("events", e.id, e)
-    // ✅ 修改刪除活動邏輯
-    fun deleteTripEvent(eventId: String) {
-        val event = tripEvents.find { it.id == eventId }
-        if (event != null) {
-            // 刪除所有相關照片
-            CoroutineScope(Dispatchers.IO).launch {
-                event.getAllPhotos().forEach { photoUrl ->
-                    PhotoManager.deletePhoto(photoUrl)
-                }
-            }
-            tripEvents.remove(event)
-        }
-    }
+
+
+
     fun getTripEventsForDay(tripId: String, day: Int) = tripEvents.filter { it.tripId == tripId && it.day == day }.sortedBy { it.time }
 
     // User CRUD
@@ -346,4 +454,78 @@ object MockData {
         Place("p7", "清水寺", PlaceType.ATTRACTION, 4.9, "京都", "歷史悠久的木造寺院", "🏯"),
         Place("p8", "湯豆腐", PlaceType.RESTAURANT, 4.5, "京都", "京都特色精緻料理", "🍲")
     )
+    /**
+     * ✅ 問題1修復：清理懸掛的失敗上傳
+     * 掃描相簿中沒有實際檔案的記錄
+     */
+    fun cleanupOrphanedGalleryPhotos() {
+        if (userId.isEmpty()) return
+        val userRef = db.collection("users").document(userId)
+
+        userRef.collection("gallery").get().addOnSuccessListener { snapshot ->
+            val galleryDocs = snapshot.toObjects(GalleryDoc::class.java)
+            val invalidUrls = mutableListOf<String>()
+
+            // 檢查每個 URL 是否有效（簡單檢查：不為空且不以 data: 開頭）
+            galleryDocs.forEach { doc ->
+                if (doc.url.isNullOrBlank() || doc.url.startsWith("data:")) {
+                    invalidUrls.add(doc.id)
+                    Log.d("MockData", "🗑️ 找到懸掛記錄: ${doc.id} - ${doc.url?.take(50)}")
+                }
+            }
+
+            // 刪除所有無效記錄
+            if (invalidUrls.isNotEmpty()) {
+                val batch = db.batch()
+                invalidUrls.forEach { id ->
+                    batch.delete(userRef.collection("gallery").document(id))
+                }
+                batch.commit().addOnSuccessListener {
+                    Log.d("MockData", "✅ 已刪除 ${invalidUrls.size} 個懸掛記錄")
+                    refreshPhotoGallery()
+                }
+            }
+        }
+    }
+    /**
+     * ✅ 問題3修復：同步問題 - 立即從內存中移除
+     */
+    fun deleteGalleryPhotoImmediate(photoId: String) {
+        if (userId.isEmpty()) return
+
+        Log.d("MockData", "🗑️ 立即移除相簿照片: $photoId")
+
+        // Step 1: 立即從內存中移除
+        allUserPhotos.removeAll { it.id == photoId }
+        Log.d("MockData", "✅ 內存已更新，剩餘: ${allUserPhotos.size}")
+
+        // Step 2: 在背景執行異步刪除
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                // 找到對應的 URL
+                val photoItem = allUserPhotos.find { it.id == photoId }
+
+                // 刪除 Firebase Storage
+                val storageDeleted = PhotoManager.deletePhoto(photoItem?.url ?: "")
+
+                // 刪除 Firestore 文件
+                db.collection("users").document(userId)
+                    .collection("gallery")
+                    .document(photoId)
+                    .delete()
+                    .addOnSuccessListener {
+                        Log.d("MockData", "✅ 後臺同步完成: $photoId")
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("MockData", "❌ 後臺同步失敗: ${e.message}")
+                        // 如果失敗，重新加入列表
+                        refreshPhotoGallery()
+                    }
+            } catch (e: Exception) {
+                Log.e("MockData", "❌ 刪除過程出錯: ${e.message}")
+                refreshPhotoGallery()
+            }
+        }
+    }
+
 }

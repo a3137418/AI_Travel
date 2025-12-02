@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +53,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -63,13 +69,23 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AccountScreen() {
+    val scope = rememberCoroutineScope()
     var isLoggedIn by remember { mutableStateOf(AuthManager.isUserLoggedIn()) }
 
     DisposableEffect(Unit) {
         val listener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { auth ->
             val hasUser = auth.currentUser != null
             isLoggedIn = hasUser
-            if (hasUser) MockData.initialize() else MockData.clearData()
+            if (hasUser) {
+                MockData.initialize()
+
+                // ✅ 在背景執行清理，不在 Composable 中
+                scope.launch {
+                    MockData.cleanupOrphanedGalleryPhotos()
+                }
+            } else {
+                MockData.clearData()
+            }
         }
         com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener(listener)
         onDispose { com.google.firebase.auth.FirebaseAuth.getInstance().removeAuthStateListener(listener) }
@@ -85,16 +101,19 @@ fun AccountScreen() {
 @SuppressLint("ContextCastToActivity")
 @Composable
 fun LoginScreen(onLoginSuccess: () -> Unit) {
-    var isRegisterMode by remember { mutableStateOf(false) }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
-
     val context = LocalContext.current
     val activity = LocalContext.current as? Activity
     val scope = rememberCoroutineScope()
 
-    // ✅ 修正：明確指定 result 的型別為 ActivityResult，解決推斷錯誤
+    var isRegisterMode by rememberSaveable { mutableStateOf(false) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var emailError by remember { mutableStateOf<String?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+
+    // Google Login
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result: ActivityResult ->
@@ -107,13 +126,14 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                 isLoading = false
 
                 if (loginResult.isSuccess) {
-                    // ✅ 修正：成功的 Log 應該在這裡
                     Log.d("GoogleLogin", "Google 登入成功")
                     Toast.makeText(context, "Google 登入成功", Toast.LENGTH_SHORT).show()
                     onLoginSuccess()
                 } else {
-                    // ❌ 失敗的 Log 在這裡
-                    Log.e("GoogleLogin", "Google 登入失敗: ${loginResult.exceptionOrNull()?.message}")
+                    Log.e(
+                        "GoogleLogin",
+                        "Google 登入失敗: ${loginResult.exceptionOrNull()?.message}"
+                    )
                     Toast.makeText(
                         context,
                         "Google 登入失敗: ${loginResult.exceptionOrNull()?.message}",
@@ -122,134 +142,292 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                 }
             }
         } else {
-            // 使用者取消
             Log.w("GoogleLogin", "使用者取消或失敗. Code: ${result.resultCode}")
         }
     }
 
+    // 簡單驗證
+    fun validate(): Boolean {
+        var ok = true
+        emailError = null
+        passwordError = null
+
+        if (email.isBlank()) {
+            emailError = "請輸入 Email"
+            ok = false
+        } else if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            emailError = "Email 格式不正確"
+            ok = false
+        }
+
+        if (password.length < 6) {
+            passwordError = "密碼至少 6 碼"
+            ok = false
+        }
+        return ok
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
+        // 上方背景
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp)
-                .background(Brush.verticalGradient(colors = listOf(JapaneseColor.Primary, Color(0xFF3F51B5))))
-                .clip(RoundedCornerShape(bottomStart = 60.dp, bottomEnd = 60.dp))
+                .height(280.dp)
+                .clip(RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(JapaneseColor.Primary, Color(0xFF3F51B5))
+                    )
+                )
         )
 
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(40.dp))
-            Icon(Icons.Filled.TravelExplore, null, tint = Color.White, modifier = Modifier.size(80.dp))
-            Spacer(Modifier.height(16.dp))
-            Text("Gemini Travel", style = MaterialTheme.typography.displaySmall, color = Color.White, fontWeight = FontWeight.Bold)
-            Text("您的 AI 專屬旅遊管家", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.8f))
 
-            Spacer(Modifier.height(60.dp))
+            // App Logo & 標題
+            Icon(
+                Icons.Filled.TravelExplore,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(80.dp)
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Gemini Travel",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = "您的 AI 專屬旅遊管家",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.85f)
+            )
 
+            Spacer(Modifier.height(40.dp))
+
+            // 主卡片
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = if (isRegisterMode) "註冊帳號" else "歡迎回來",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = JapaneseColor.TextPrimary
-                    )
 
+                    // 標題 + 切換登入/註冊
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = if (isRegisterMode) "建立新帳號" else "歡迎回來",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = JapaneseColor.TextPrimary
+                            )
+                            Text(
+                                text = if (isRegisterMode) "註冊後即可同步行程與設定" else "請先登入以同步您的旅程",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                        }
+
+                        TextButton(
+                            onClick = { isRegisterMode = !isRegisterMode },
+                            enabled = !isLoading
+                        ) {
+                            Text(
+                                text = if (isRegisterMode) "已有帳號？登入" else "還沒有帳號？註冊",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = JapaneseColor.Primary
+                            )
+                        }
+                    }
+
+                    // Email
                     OutlinedTextField(
-                        value = email, onValueChange = { email = it },
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            if (emailError != null) emailError = null
+                        },
                         label = { Text("Email") },
                         leadingIcon = { Icon(Icons.Outlined.Email, null) },
-                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
+                        isError = emailError != null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        )
                     )
+                    if (emailError != null) {
+                        Text(
+                            text = emailError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .align(Alignment.Start)
+                                .padding(start = 4.dp)
+                        )
+                    }
+
+                    // Password
                     OutlinedTextField(
-                        value = password, onValueChange = { password = it },
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            if (passwordError != null) passwordError = null
+                        },
                         label = { Text("密碼") },
                         leadingIcon = { Icon(Icons.Outlined.Lock, null) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible)
+                                        Icons.Default.VisibilityOff
+                                    else
+                                        Icons.Default.Visibility,
+                                    contentDescription = null
+                                )
+                            }
+                        },
+                        isError = passwordError != null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        visualTransformation = if (passwordVisible)
+                            VisualTransformation.None
+                        else
+                            PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        )
                     )
+                    if (passwordError != null) {
+                        Text(
+                            text = passwordError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .align(Alignment.Start)
+                                .padding(start = 4.dp)
+                        )
+                    }
 
                     Spacer(Modifier.height(8.dp))
 
+                    // Email 登入/註冊按鈕
                     Button(
                         onClick = {
-                            if (email.isNotBlank() && password.isNotBlank()) {
-                                scope.launch {
-                                    isLoading = true
-                                    val result = if (isRegisterMode) {
-                                        AuthManager.signUpWithEmail(email, password)
-                                    } else {
-                                        AuthManager.signInWithEmail(email, password)
-                                    }
-                                    isLoading = false
+                            if (!validate()) return@Button
 
-                                    if (result.isSuccess) {
-                                        onLoginSuccess()
-                                    } else {
-                                        Toast.makeText(context, "失敗: ${result.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
-                                    }
+                            scope.launch {
+                                isLoading = true
+                                val result = if (isRegisterMode) {
+                                    AuthManager.signUpWithEmail(email, password)
+                                } else {
+                                    AuthManager.signInWithEmail(email, password)
                                 }
-                            } else {
-                                Toast.makeText(context, "請輸入帳號密碼", Toast.LENGTH_SHORT).show()
+                                isLoading = false
+
+                                if (result.isSuccess) {
+                                    onLoginSuccess()
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "失敗: ${result.exceptionOrNull()?.message}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
                         enabled = !isLoading
                     ) {
-                        if (isLoading) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                        else Text(if (isRegisterMode) "立即註冊" else "登入", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(
+                                text = if (isRegisterMode) "註冊並登入" else "以 Email 登入",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
-                    TextButton(onClick = { isRegisterMode = !isRegisterMode }) {
-                        Text(if (isRegisterMode) "已有帳號？點此登入" else "還沒帳號？點此註冊", color = JapaneseColor.TextSecondary)
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 分隔線
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         HorizontalDivider(modifier = Modifier.weight(1f))
-                        Text(" 或 ", color = Color.Gray, modifier = Modifier.padding(horizontal = 8.dp))
+                        Text(
+                            " 或使用第三方登入 ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.Gray,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
                         HorizontalDivider(modifier = Modifier.weight(1f))
                     }
 
                     // Google Login
                     OutlinedButton(
                         onClick = {
-                            try {
-                                val intent = AuthManager.getGoogleSignInIntent(context)
-                                googleSignInLauncher.launch(intent)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Google 登入啟動失敗: ${e.message}", Toast.LENGTH_SHORT).show()
+                            if (activity != null && !isLoading) {
+                                val signInIntent = AuthManager.getGoogleSignInIntent(activity)
+                                googleSignInLauncher.launch(signInIntent)
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.LightGray),
+                        border = BorderStroke(1.dp, Color(0xFF4285F4)),
                         enabled = !isLoading
                     ) {
-                        Icon(Icons.Default.Public, null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Default.Android, // 可換成自訂 Google Icon
+                            contentDescription = null,
+                            tint = Color.Unspecified,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(Modifier.width(12.dp))
-                        Text("使用 Google 帳號登入", color = Color.Black, fontWeight = FontWeight.Medium)
+                        Text(
+                            "使用 Google 帳號登入",
+                            color = Color.Black,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
 
                     // Facebook Login
                     OutlinedButton(
                         onClick = {
-                            if (activity != null) {
+                            if (activity != null && !isLoading) {
                                 scope.launch {
                                     isLoading = true
-                                    val loginJob = async { AuthManager.handleFacebookLoginResult() }
+                                    val loginJob =
+                                        async { AuthManager.handleFacebookLoginResult() }
                                     AuthManager.startFacebookLogin(activity)
                                     val result = loginJob.await()
                                     isLoading = false
@@ -259,27 +437,55 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                                     } else {
                                         val msg = result.exceptionOrNull()?.message ?: "未知錯誤"
                                         if (msg != "使用者取消登入") {
-                                            Toast.makeText(context, "FB 登入失敗: $msg", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(
+                                                context,
+                                                "FB 登入失敗: $msg",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                     }
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1877F2)),
+                        border = BorderStroke(1.dp, Color(0xFF1877F2)),
                         enabled = !isLoading
                     ) {
-                        Icon(Icons.Default.Share, null, tint = Color(0xFF1877F2), modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Default.Share,  // 可換成 Facebook Icon
+                            contentDescription = null,
+                            tint = Color(0xFF1877F2),
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(Modifier.width(12.dp))
-                        Text("使用 Facebook 帳號登入", color = Color(0xFF1877F2), fontWeight = FontWeight.Medium)
+                        Text(
+                            "使用 Facebook 帳號登入",
+                            color = Color(0xFF1877F2),
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
+            }
+
+            Spacer(Modifier.height(32.dp))
+        }
+
+        // 全畫面 loading 遮罩（避免重複點擊）
+        if (isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
             }
         }
     }
 }
-
 
 @Composable
 fun LoggedInProfileScreen(onLogout: () -> Unit) {
@@ -292,10 +498,15 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     var newHomeCity by remember { mutableStateOf(userProfile.homeCity) }
     var newCurrency by remember { mutableStateOf(userProfile.defaultCurrency) }
 
+    // AI 設定狀態
+    var selectedModel by remember { MockData.selectedAIModel }
+    var showAiModelDialog by remember { mutableStateOf(false) }
+
     var showGallery by remember { mutableStateOf(false) }
-    var showAvatarOptions by remember { mutableStateOf(false) } // 頭像選單
-    var showAvatarCropper by remember { mutableStateOf(false) } // 裁切視窗
-    var tempAvatarUri by remember { mutableStateOf<Uri?>(null) } // 暫存選取的頭像 URI
+    var showAvatarOptions by remember { mutableStateOf(false) }
+    var showAvatarCropper by remember { mutableStateOf(false) }
+    var tempAvatarUri by remember { mutableStateOf<Uri?>(null) }
+    var isUploadingAvatar by remember { mutableStateOf(false) }
 
     val currencyList = remember(MockData.exchangeRates.value) { MockData.exchangeRates.value.keys.toList().sorted() }
     val quickCurrencyList = remember { MockData.favoriteCurrencies.toList() }
@@ -304,12 +515,17 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    // 頭像選擇器 (單選)
+    // ✅ 初始化時執行一次清理
+    LaunchedEffect(Unit) {
+        scope.launch {
+            MockData.cleanupOrphanedGalleryPhotos()
+        }
+    }
     val avatarPickerLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             tempAvatarUri = uri
-            showAvatarCropper = true // 開啟裁切
             showAvatarOptions = false
+            showAvatarCropper = true
         }
     }
 
@@ -320,9 +536,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         newCurrency = userProfile.defaultCurrency
     }
 
-    // Dialogs
     if (showGallery) PhotoGalleryDialog(onDismiss = { showGallery = false })
-
     if (showAvatarOptions) {
         AlertDialog(
             onDismissRequest = { showAvatarOptions = false },
@@ -357,15 +571,37 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             onCropConfirm = { bitmap ->
                 showAvatarCropper = false
                 scope.launch {
-                    val url = ImageUploader.uploadAvatarBitmap(bitmap)
+                    isUploadingAvatar = true
+                    val url = PhotoManager.uploadAvatarBitmap(bitmap)
                     if (url != null) {
                         MockData.updateUserAvatar(url)
                         snackbarHostState.showSnackbar("頭像更新成功")
                     } else {
                         Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
                     }
+                    isUploadingAvatar = false
                 }
             }
+        )
+    }
+
+    if (showAiModelDialog) {
+        AlertDialog(
+            onDismissRequest = { showAiModelDialog = false },
+            title = { Text("選擇 AI 模型") },
+            text = {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "Gemini" }.padding(8.dp)) {
+                        RadioButton(selected = selectedModel == "Gemini", onClick = { selectedModel = "Gemini" })
+                        Text("Google Gemini 1.5 Flash (快速/免費)")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "GPT-4o" }.padding(8.dp)) {
+                        RadioButton(selected = selectedModel == "GPT-4o", onClick = { selectedModel = "GPT-4o" })
+                        Text("OpenAI GPT-4o (需付費 Key)")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAiModelDialog = false }) { Text("確定") } }
         )
     }
 
@@ -374,6 +610,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         containerColor = Color(0xFFF8F9FA)
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+            // 頂部背景
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -392,42 +629,32 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
                 Spacer(Modifier.height(20.dp))
 
-                // ✅ 頭像區塊 (統一用編輯按鈕)
+                // 頭像區塊
                 Box(contentAlignment = Alignment.BottomEnd) {
                     Surface(
-                        modifier = Modifier.size(110.dp),
-                        shape = CircleShape,
-                        color = Color.White,
-                        shadowElevation = 8.dp,
+                        modifier = Modifier.size(110.dp).clickable { showAvatarOptions = true },
+                        shape = CircleShape, color = Color.White, shadowElevation = 8.dp,
                         border = androidx.compose.foundation.BorderStroke(4.dp, Color.White.copy(alpha = 0.2f))
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            if (!userProfile.avatarUrl.isNullOrBlank()) {
+                            if (isUploadingAvatar) {
+                                CircularProgressIndicator(color = JapaneseColor.Primary)
+                            } else if (!userProfile.avatarUrl.isNullOrBlank()) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(LocalContext.current).data(userProfile.avatarUrl).crossfade(true).build(),
-                                    contentDescription = "Avatar",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
+                                    contentDescription = "Avatar", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
                                 )
                             } else {
                                 Icon(Icons.Filled.Person, null, modifier = Modifier.size(64.dp), tint = JapaneseColor.Primary)
                             }
                         }
                     }
-                    // 統一的編輯 Icon (筆)
                     Surface(
-                        modifier = Modifier
-                            .offset(x = 4.dp, y = 4.dp)
-                            .size(36.dp)
-                            .clickable { showAvatarOptions = true }, // 點擊打開選單
-                        shape = CircleShape,
-                        color = JapaneseColor.Accent,
-                        shadowElevation = 4.dp,
+                        modifier = Modifier.offset(x = 4.dp, y = 4.dp).size(36.dp),
+                        shape = CircleShape, color = JapaneseColor.Accent, shadowElevation = 4.dp,
                         border = androidx.compose.foundation.BorderStroke(2.dp, Color.White)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                     }
                 }
 
@@ -437,7 +664,6 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
                 Spacer(Modifier.height(30.dp))
 
-                // ... (下方內容保持不變) ...
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     // 數據卡
                     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
@@ -448,7 +674,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         }
                     }
 
-                    // 相簿入口
+                    // 相簿
                     SectionTitle("我的收藏")
                     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                         Column {
@@ -480,73 +706,36 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
                     // 一般設定
                     SectionTitle("一般設定")
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                         Column {
-                            // ✅ 新增：AI 模型切換
-                            var showModelDialog by remember { mutableStateOf(false) }
-
-                            PremiumMenuItem(
-                                icon = Icons.Outlined.SmartToy, // 使用 SmartToy 圖示
-                                title = "AI 模型",
-                                value = MockData.selectedAIModel.value,
-                                iconBg = Color(0xFFE0F2F1),
-                                iconTint = Color(0xFF009688),
-                                onClick = { showModelDialog = true }
-                            )
-
-                            if (showModelDialog) {
-                                AlertDialog(
-                                    onDismissRequest = { showModelDialog = false },
-                                    title = { Text("選擇 AI 模型") },
-                                    text = {
-                                        Column {
-                                            listOf("Gemini", "GPT-4o").forEach { model ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable {
-                                                            MockData.selectedAIModel.value = model
-                                                            showModelDialog = false
-                                                        }
-                                                        .padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    RadioButton(
-                                                        selected = (model == MockData.selectedAIModel.value),
-                                                        onClick = {
-                                                            MockData.selectedAIModel.value = model
-                                                            showModelDialog = false
-                                                        }
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(model)
-                                                }
-                                            }
-                                        }
-                                    },
-                                    confirmButton = {
-                                        TextButton(onClick = { showModelDialog = false }) { Text("取消") }
-                                    }
-                                )
-                            }
-
+                            PremiumMenuItem(Icons.Outlined.SmartToy, "AI 模型設定", selectedModel, Color(0xFFE0F2F1), Color(0xFF009688), onClick = { showAiModelDialog = true })
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = Color(0xFFF5F5F5))
-
-                            // ... (原本的通知、語言設定)
                             PremiumMenuItem(Icons.Outlined.Notifications, "通知設定", "開啟", Color(0xFFE3F2FD), Color(0xFF2196F3))
-                            // ...
+                            PremiumMenuItem(Icons.Outlined.Translate, "語言", "繁體中文", Color(0xFFF3E5F5), Color(0xFF9C27B0))
                         }
                     }
+
+                    // ✅ 獨立的登出按鈕 (移出卡片，單獨放置於最下方)
+                    Button(
+                        onClick = onLogout,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFEBEE), contentColor = Color(0xFFD32F2F)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFCDD2))
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.Logout, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("登出帳號", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+
                     Spacer(Modifier.height(40.dp))
                 }
             }
         }
     }
+
 }
 // ✅ 頭像裁切 Dialog (簡易版：移動+縮放)
 @Composable
@@ -649,6 +838,8 @@ fun AvatarCropDialog(
     }
 }
 // ✅ 相簿 Dialog (支援多選上傳)
+// ✅ 修復 AccountScreen.kt 中的 PhotoGalleryDialog
+
 @Composable
 fun PhotoGalleryDialog(onDismiss: () -> Unit) {
     val photos = MockData.allUserPhotos
@@ -657,36 +848,94 @@ fun PhotoGalleryDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isUploading by remember { mutableStateOf(false) }
+    var isDeletingId by remember { mutableStateOf<String?>(null) }
 
-    // 多選照片
     val multiPhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             scope.launch {
                 isUploading = true
-                val downloadUrls = ImageUploader.uploadImages(uris)
-                if (downloadUrls.isNotEmpty()) {
-                    MockData.addGalleryPhotos(downloadUrls)
+                try {
+                    val downloadUrls = PhotoManager.uploadImages(uris)
+                    if (downloadUrls.isNotEmpty()) {
+                        MockData.addGalleryPhotos(downloadUrls)
+                        Toast.makeText(context, "已上傳 ${downloadUrls.size} 張", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    Log.e("PhotoGallery", "上傳出錯: ${e.message}")
+                    Toast.makeText(context, "上傳出錯", Toast.LENGTH_SHORT).show()
                 }
                 isUploading = false
             }
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // ✅ 修改：完整的刪除邏輯（包含 Firebase Storage 刪除）
+    fun deletePhoto(photoItem: PhotoItem) {
+        scope.launch {
+            isDeletingId = photoItem.id
+            Log.d("PhotoGallery", "🗑️ 準備刪除照片: ${photoItem.url}")
+
+            // Step 1: 從 Firebase Storage 刪除檔案
+            val deleted = PhotoManager.deletePhoto(photoItem.url)
+
+            if (deleted) {
+                // Step 2: 從 MockData 中移除
+                MockData.deleteGalleryPhotoImmediate(photoItem.id)
+                Log.d("PhotoGallery", "✅ 照片已從資料中移除")
+
+                // Step 3: 關閉詳情視圖
+                selectedPhoto = null
+
+                Toast.makeText(context, "照片已刪除", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "刪除失敗", Toast.LENGTH_SHORT).show()
+                Log.e("PhotoGallery", "❌ 照片刪除失敗")
+            }
+
+            isDeletingId = null
+        }
+    }
+
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             Column(Modifier.fillMaxSize()) {
                 // Top Bar
-                Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("我的相簿 (${photos.size})", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "我的相簿 (${photos.size})",
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                     Row {
-                        IconButton(onClick = { multiPhotoPickerLauncher.launch("image/*") }) {
-                            if (isUploading) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                            else Icon(Icons.Default.Add, null, tint = Color.White)
+                        IconButton(
+                            onClick = { multiPhotoPickerLauncher.launch("image/*") },
+                            enabled = !isUploading
+                        ) {
+                            if (isUploading) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                            } else {
+                                Icon(Icons.Default.Add, null, tint = Color.White)
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
-                        IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, null, tint = Color.White) }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, null, tint = Color.White)
+                        }
                     }
                 }
 
@@ -696,30 +945,71 @@ fun PhotoGalleryDialog(onDismiss: () -> Unit) {
                             Icon(Icons.Outlined.PhotoLibrary, null, tint = Color.Gray, modifier = Modifier.size(64.dp))
                             Spacer(Modifier.height(16.dp))
                             Text("還沒有照片", color = Color.Gray)
-                            Text("點擊右上角「+」批次上傳", color = Color.Gray, fontSize = 12.sp)
                         }
                     }
                 } else {
-                    LazyVerticalGrid(columns = GridCells.Fixed(3), contentPadding = PaddingValues(2.dp), modifier = Modifier.weight(1f)) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        contentPadding = PaddingValues(2.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
                         items(photos) { item ->
                             AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current).data(item.url).crossfade(true).build(),
+                                model = ImageRequest.Builder(LocalContext.current)
+                                    .data(item.url)
+                                    .crossfade(true)
+                                    .build(),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.aspectRatio(1f).padding(1.dp).clickable { selectedPhoto = item }
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .padding(1.dp)
+                                    .clickable { selectedPhoto = item }
                             )
                         }
                     }
                 }
             }
 
+            // 照片詳情和刪除
             if (selectedPhoto != null) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.9f)).clickable { selectedPhoto = null }, contentAlignment = Alignment.Center) {
-                    AsyncImage(model = selectedPhoto!!.url, contentDescription = null, modifier = Modifier.fillMaxWidth())
-                    Column(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.9f))
+                        .clickable { selectedPhoto = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsyncImage(
+                        model = selectedPhoto!!.url,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(selectedPhoto!!.title, color = Color.White, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = { MockData.deletePhoto(selectedPhoto!!); selectedPhoto = null }, colors = ButtonDefaults.buttonColors(containerColor = Color.Red)) { Icon(Icons.Default.Delete, null); Spacer(Modifier.width(8.dp)); Text("刪除照片") }
+
+                        Button(
+                            onClick = { deletePhoto(selectedPhoto!!) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.Red),
+                            enabled = isDeletingId != selectedPhoto!!.id
+                        ) {
+                            if (isDeletingId == selectedPhoto!!.id) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                Spacer(Modifier.width(8.dp))
+                                Text("刪除中...")
+                            } else {
+                                Icon(Icons.Default.Delete, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("刪除照片")
+                            }
+                        }
                     }
                 }
             }
