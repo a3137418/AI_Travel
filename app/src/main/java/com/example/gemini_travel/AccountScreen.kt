@@ -538,15 +538,6 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         }
     }
 
-    val avatarPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            tempAvatarUri = uri
-
-            showAvatarCropper = true
-        }
-    }
 
     LaunchedEffect(userProfile) {
         newName = userProfile.name
@@ -604,7 +595,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         Spacer(Modifier.height(4.dp))
                         // ✅ 申請連結
                         Text(
-                            text = "👉 點此免費申請 Gemini Key",
+                            text = "👉 點此免費申請 Gemini Key(官方網址)",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
@@ -627,7 +618,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         Spacer(Modifier.height(4.dp))
                         // ✅ 申請連結
                         Text(
-                            text = "👉 點此申請 OpenAI Key (需付費)",
+                            text = "👉 點此免費申請 OpenAI Key(官方網址)",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
@@ -644,7 +635,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "⚠️ 免責聲明：\n本平台僅將您的 API Key 暫存於本機記憶體中以發送請求，絕不會儲存至伺服器或挪作他用。\n建議申請官方免費提供的 Key (限制流量) 以避免產生額外費用。",
+                            text = "⚠️ 免責聲明：\n本平台僅將您的 API Key 暫存於您的手機記憶體中以發送請求，絕不會儲存至伺服器或挪作他用。\n建議使用官方免費提供的 Key (限制流量) 以避免產生額外費用。",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFE65100),
                             modifier = Modifier.padding(12.dp)
@@ -836,14 +827,6 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = JapaneseColor.TextPrimary
-                                )
-                                Text(
-                                    text = if (newEmail.isBlank())
-                                        "guest@travelmate.com"
-                                    else
-                                        newEmail,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = JapaneseColor.TextSecondary
                                 )
                                 if (newHomeCity.isNotBlank()) {
                                     Row(
