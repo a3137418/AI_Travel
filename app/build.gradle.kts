@@ -190,6 +190,7 @@ dependencies {
     implementation(libs.identity.jvm)
     implementation(libs.androidx.compose.ui.geometry)
     implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.compose.ui.text)
 
     // Testing
     testImplementation("junit:junit:4.13.2")

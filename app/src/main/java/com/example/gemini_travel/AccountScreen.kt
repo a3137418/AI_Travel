@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -508,7 +509,12 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
     // AI 設定狀態
     var selectedModel by remember { MockData.selectedAIModel }
+
     var showAiModelDialog by remember { mutableStateOf(false) }
+
+// ✅ 修正：使用兩個獨立的 state 來暫存輸入值，按下儲存才寫回 MockData
+    var tempGeminiKey by remember { mutableStateOf(MockData.userGeminiApiKey.value) }
+    var tempOpenAiKey by remember { mutableStateOf(MockData.userOpenAiApiKey.value) }
 
     var showGallery by remember { mutableStateOf(false) }
     var showAvatarOptions by remember { mutableStateOf(false) }
@@ -525,6 +531,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+
     // ✅ 初始化時執行一次清理
     LaunchedEffect(Unit) {
         scope.launch {
@@ -537,7 +544,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     ) { uri: Uri? ->
         if (uri != null) {
             tempAvatarUri = uri
-            showAvatarOptions = false
+
             showAvatarCropper = true
         }
     }
@@ -554,44 +561,152 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         PhotoGalleryDialog(onDismiss = { showGallery = false })
     }
 
-    if (showAvatarOptions) {
+    // ✅ 優化版 AI 設定 Dialog
+    if (showAiModelDialog) {
         AlertDialog(
-            onDismissRequest = { showAvatarOptions = false },
-            title = { Text("編輯頭像") },
+            onDismissRequest = { showAiModelDialog = false },
+            title = { Text("AI 模型與金鑰設定") },
             text = {
-                Column {
-                    ListItem(
-                        headlineContent = { Text("從相簿選擇") },
-                        leadingContent = { Icon(Icons.Default.PhotoLibrary, null) },
-                        modifier = Modifier.clickable { avatarPickerLauncher.launch("image/*") }
-                    )
-                    if (!userProfile.avatarUrl.isNullOrBlank()) {
-                        ListItem(
-                            headlineContent = {
-                                Text("移除目前頭像", color = Color.Red)
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    null,
-                                    tint = Color.Red
-                                )
-                            },
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // 1. 模型選擇
+                    Text("選擇預設模型", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "Gemini" }.padding(8.dp)) {
+                            RadioButton(selected = selectedModel == "Gemini", onClick = { selectedModel = "Gemini" })
+                            Text("Google Gemini 2.5 Flash") // ✅ 名稱更新
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "GPT-4o" }.padding(8.dp)) {
+                            RadioButton(selected = selectedModel == "GPT-4o", onClick = { selectedModel = "GPT-4o" })
+                            Text("OpenAI GPT-4o")
+                        }
+                    }
+
+                    Divider()
+
+                    // 2. Gemini Key 輸入區
+                    Column {
+                        Text("Gemini API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = tempGeminiKey,
+                            onValueChange = { tempGeminiKey = it }, // ✅ 獨立變數
+                            placeholder = { Text("AIzaSy...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "👉 點此免費申請 Gemini Key",
+                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                            color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
-                                MockData.updateUserAvatar(null)
-                                showAvatarOptions = false
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))
+                                context.startActivity(intent)
                             }
+                        )
+                    }
+
+                    // 3. OpenAI Key 輸入區
+                    Column {
+                        Text("OpenAI API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = tempOpenAiKey,
+                            onValueChange = { tempOpenAiKey = it }, // ✅ 獨立變數
+                            placeholder = { Text("sk-...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "👉 點此申請 OpenAI Key",
+                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                            color = JapaneseColor.Primary,
+                            modifier = Modifier.clickable {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openai.com/api-keys"))
+                                context.startActivity(intent)
+                            }
+                        )
+                    }
+
+                    // ✅ [新增] 免責聲明 (橘色背景)
+                    Surface(
+                        color = Color(0xFFFFF3E0),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "⚠️ 免責聲明：\n本平台僅暫存您的 API Key 於本機記憶體中，用於發送請求，絕不會儲存至伺服器或挪作他用。建議使用官方提供的免費額度 Key (限制流量) 以避免產生額外費用。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFE65100),
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAvatarOptions = false }) {
-                    Text("取消")
-                }
+                Button(
+                    onClick = {
+                        // ✅ 按下儲存才寫回 MockData
+                        MockData.selectedAIModel.value = selectedModel
+                        MockData.userGeminiApiKey.value = tempGeminiKey
+                        MockData.userOpenAiApiKey.value = tempOpenAiKey
+                        showAiModelDialog = false
+                        scope.launch { snackbarHostState.showSnackbar("AI 設定已更新") }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
+                ) { Text("儲存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAiModelDialog = false }) { Text("取消", color = Color.Gray) }
             }
         )
     }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        containerColor = Color(0xFFF8F9FA)
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+            Box(modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).background(Brush.verticalGradient(colors = listOf(JapaneseColor.Primary, Color(0xFF3F51B5)))))
+            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("個人中心", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 48.dp))
+                Spacer(Modifier.height(20.dp))
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Surface(modifier = Modifier.size(110.dp).clickable { showAvatarOptions = true }, shape = CircleShape, color = Color.White, shadowElevation = 8.dp, border = BorderStroke(4.dp, Color.White.copy(alpha = 0.2f))) { Box(contentAlignment = Alignment.Center) { if (isUploadingAvatar) CircularProgressIndicator(color = JapaneseColor.Primary) else if (!userProfile.avatarUrl.isNullOrBlank()) AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(userProfile.avatarUrl).crossfade(true).build(), contentDescription = "Avatar", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else Icon(Icons.Filled.Person, null, modifier = Modifier.size(64.dp), tint = JapaneseColor.Primary) } }
+                    Surface(modifier = Modifier.offset(x = 4.dp, y = 4.dp).size(36.dp), shape = CircleShape, color = JapaneseColor.Accent, shadowElevation = 4.dp, border = BorderStroke(2.dp, Color.White)) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.size(18.dp)) } }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(if (newName.isBlank()) "Traveler" else newName, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (newEmail.isBlank()) "guest@travelmate.com" else newEmail, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+                Spacer(Modifier.height(30.dp))
+
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) { Row(modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { StatItemPremium(tripCount.toString(), "規劃旅程", Icons.Outlined.Map); VerticalDivider(modifier = Modifier.height(40.dp)); StatItemPremium(totalDays.toString(), "足跡天數", Icons.Outlined.CalendarToday) } }
+                    SectionTitle("我的收藏")
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column { PremiumMenuItem(icon = Icons.Outlined.PhotoLibrary, title = "我的旅遊相簿", value = "${MockData.allUserPhotos.size} 張照片", iconBg = Color(0xFFFFF3E0), iconTint = Color(0xFFFF9800), onClick = { showGallery = true }) } }
+                    SectionTitle("帳戶資訊")
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { PremiumTextField(newName, { newName = it }, "暱稱", Icons.Outlined.Badge); PremiumTextField(newHomeCity, { newHomeCity = it }, "常用城市", Icons.Outlined.LocationCity); Row(verticalAlignment = Alignment.CenterVertically) { Box(modifier = Modifier.size(40.dp).background(Color(0xFFFFF8E1), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AttachMoney, null, tint = Color(0xFFFFA000)) }; Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { CurrencySelector("預設幣別", newCurrency, { newCurrency = it }, currencyList, quickCurrencyList.toMutableList()) } }; Button(onClick = { MockData.updateUser(newName, newEmail, newHomeCity, newCurrency); scope.launch { snackbarHostState.showSnackbar("設定已儲存") } }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) { Text("儲存變更", fontSize = 16.sp, fontWeight = FontWeight.Bold) } } }
+
+                    SectionTitle("一般設定")
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                        Column {
+                            // ✅ 修改：將按鈕文字也更新
+                            PremiumMenuItem(icon = Icons.Outlined.SmartToy, title = "AI 模型與金鑰", value = selectedModel, iconBg = Color(0xFFE0F2F1), iconTint = Color(0xFF009688), onClick = { showAiModelDialog = true })
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = Color(0xFFF5F5F5))
+                            PremiumMenuItem(Icons.Outlined.Notifications, "通知設定", "開啟", Color(0xFFE3F2FD), Color(0xFF2196F3))
+                            PremiumMenuItem(Icons.Outlined.Translate, "語言", "繁體中文", Color(0xFFF3E5F5), Color(0xFF9C27B0))
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Button(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFEBEE), contentColor = Color(0xFFD32F2F)), border = BorderStroke(1.dp, Color(0xFFFFCDD2))) { Icon(Icons.AutoMirrored.Outlined.Logout, null); Spacer(Modifier.width(8.dp)); Text("登出帳號", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.height(40.dp))
+                }
+            }
+        }
+    }
+
 
     if (showAvatarCropper && tempAvatarUri != null) {
         AvatarCropDialog(
@@ -614,47 +729,6 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         )
     }
 
-    if (showAiModelDialog) {
-        AlertDialog(
-            onDismissRequest = { showAiModelDialog = false },
-            title = { Text("選擇 AI 模型") },
-            text = {
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedModel = "Gemini" }
-                            .padding(8.dp)
-                    ) {
-                        RadioButton(
-                            selected = selectedModel == "Gemini",
-                            onClick = { selectedModel = "Gemini" }
-                        )
-                        Text("Google Gemini 1.5 Flash (快速/免費)")
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedModel = "GPT-4o" }
-                            .padding(8.dp)
-                    ) {
-                        RadioButton(
-                            selected = selectedModel == "GPT-4o",
-                            onClick = { selectedModel = "GPT-4o" }
-                        )
-                        Text("OpenAI GPT-4o (需付費 Key)")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAiModelDialog = false }) {
-                    Text("確定")
-                }
-            }
-        )
-    }
 
     // ==== 主畫面 ====
     Scaffold(

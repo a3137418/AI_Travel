@@ -39,7 +39,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.launch
-import com.example.gemini_travel.OpenAIHelper
 import java.text.NumberFormat
 
 @Composable
@@ -233,7 +232,7 @@ fun TransportSearchDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.85f),
-        title = { Text("交通方式查詢 (GPT-4o)", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
+        title = { Text("交通方式查詢 (AI)", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
         text = {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),

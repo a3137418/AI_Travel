@@ -142,7 +142,7 @@ fun AIPlannerLoadingScreen(destination: String, onFinished: () -> Unit) {
         )
         Spacer(Modifier.height(24.dp))
         Text(
-            text = "GPT-4o 正在為您規劃 $destination 之旅...",
+            text = "AI 正在為您規劃 $destination 之旅...",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = JapaneseColor.Primary
@@ -262,7 +262,7 @@ fun AIPlannerResultScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = JapaneseColor.Accent)
                         Spacer(Modifier.height(16.dp))
-                        Text("GPT-4o 正在思考中...", color = JapaneseColor.TextSecondary)
+                        Text("AI 正在思考中...", color = JapaneseColor.TextSecondary)
                     }
                 }
             } else if (errorMsg.isNotEmpty()) {

@@ -18,6 +18,9 @@ object MockData {
     // ✅ 新增：AI 模型偏好 (預設 Gemini)
     // 選項: "Gemini", "GPT-4o"
     var selectedAIModel = mutableStateOf("Gemini")
+    // ✅ 兩組 API Key 分開儲存
+    var userGeminiApiKey = mutableStateOf("")
+    var userOpenAiApiKey = mutableStateOf("")
     // UI 狀態
     val trips = mutableStateListOf<Trip>()
     val tickets = mutableStateListOf<Ticket>()
@@ -72,6 +75,13 @@ object MockData {
         packingListener?.remove()
         profileListener?.remove()
 
+        listeners.forEach { it.remove() }
+        listeners.clear()
+        userId = ""
+        trips.clear(); tickets.clear(); expenses.clear(); tripEvents.clear(); packingList.clear(); allUserPhotos.clear()
+        userProfile.value = UserProfile("載入中...", "")
+
+        // 登出時是否要清空 API Key 取決於您的需求，這裡暫時保留，避免使用者重登入要重輸
         // 清空狀態
         trips.clear(); tickets.clear(); expenses.clear(); tripEvents.clear(); packingList.clear(); allUserPhotos.clear()
         userProfile.value = UserProfile("載入中...", "")

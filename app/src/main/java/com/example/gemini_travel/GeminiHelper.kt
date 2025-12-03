@@ -7,51 +7,61 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.UUID
+
 /**
  * AI 核心助手 (使用 Google Gemini)
  * 負責：行程規劃、翻譯、地點推薦、交通查詢
  */
 object GeminiHelper {
 
-    // ⚠️ 請填入你的 Google Gemini API Key
-    // 建議之後移到 BuildConfig 安全存放
-    private const val GEMINI_API_KEY = BuildConfig.GEMINI_API_KEY
+    // 1. 動態取得 API Key (使用者設定優先 -> 其次 BuildConfig)
+    private fun getApiKey(): String {
+        val customKey = MockData.userGeminiApiKey.value
+        return if (customKey.isNotBlank()) customKey else BuildConfig.GEMINI_API_KEY
+    }
 
-    // 使用 Gemini 1.5 Flash 模型 (速度快、便宜、支援 JSON 模式)
-    private val model by lazy {
-        GenerativeModel(
+    // 2. 動態生成模型 (因為 Key 可能改變，不能用 lazy)
+    private fun getJsonModel(): GenerativeModel {
+        return GenerativeModel(
             modelName = "gemini-2.5-flash",
-            apiKey = GEMINI_API_KEY,
+            apiKey = getApiKey(),
             generationConfig = generationConfig {
                 temperature = 0.7f
-                responseMimeType = "application/json" // 🔥 強制回傳 JSON，這行最關鍵
+                responseMimeType = "application/json"
             }
         )
     }
 
-    // 一般文字模型 (翻譯/查詢用，不需要強制 JSON)
-    private val textModel by lazy {
-        GenerativeModel(
+    private fun getTextModel(): GenerativeModel {
+        return GenerativeModel(
             modelName = "gemini-2.5-flash",
-            apiKey = GEMINI_API_KEY
+            apiKey = getApiKey()
         )
     }
 
-    // 1. 行程規劃功能
-    suspend fun planTrip(
-        destination: String,
-        days: Int,
-        budget: Float,
-        style: String,
-        extraRequirements: String
-    ): AIItinerary? {
+    // 1. 翻譯功能
+    suspend fun translate(text: String, sourceLang: String, targetLang: String): String {
+        return withContext(Dispatchers.IO) {
+            try {
+                val prompt = """
+                    請將以下這段 $sourceLang 文字翻譯成 $targetLang。
+                    直接給出翻譯結果，不要包含任何解釋、引號或拼音。
+                    原文：$text
+                """.trimIndent()
+
+                val response = getTextModel().generateContent(prompt)
+                response.text?.trim() ?: "翻譯失敗"
+            } catch (e: Exception) {
+                Log.e("Gemini", "Translate Error: ${e.message}")
+                "連線錯誤 (請檢查 API Key)"
+            }
+        }
+    }
+
+    suspend fun translate(text: String, targetLang: String): String = translate(text, "自動偵測", targetLang)
+
+    // 2. 行程規劃功能
+    suspend fun planTrip(destination: String, days: Int, budget: Float, style: String, extraRequirements: String): AIItinerary? {
         return withContext(Dispatchers.IO) {
             try {
                 val prompt = """
@@ -67,83 +77,47 @@ object GeminiHelper {
                         {
                           "day": 1,
                           "events": [
-                            { 
-                              "time": "09:00", 
-                              "title": "景點或餐廳名稱", 
-                              "description": "活動亮點介紹", 
-                              "type": "ATTRACTION" 
-                            }
+                            { "time": "09:00", "title": "景點或餐廳名稱", "description": "活動亮點介紹", "type": "ATTRACTION" }
                           ]
                         }
                       ]
                     }
-                    
                     type 只能是: ATTRACTION, FOOD, TRANSPORT, HOTEL, SHOPPING, ACTIVITY, REST, OTHER
                 """.trimIndent()
 
-                // 呼叫 Gemini
-                val response = model.generateContent(prompt)
+                val response = getJsonModel().generateContent(prompt)
                 val jsonString = response.text ?: return@withContext null
 
-                Log.d("AI_PLAN", "Response: $jsonString")
-
-                // 解析 JSON
                 val jsonObject = JSONObject(jsonString)
                 val tripName = jsonObject.optString("tripName", "AI 推薦行程")
                 val description = jsonObject.optString("description", "")
                 val daysJson = jsonObject.optJSONArray("dailyPlans")
 
                 val dailyPlans = mutableListOf<AIDailyPlan>()
-
                 if (daysJson != null) {
                     for (i in 0 until daysJson.length()) {
                         val dayObj = daysJson.getJSONObject(i)
                         val dayIndex = dayObj.optInt("day", i + 1)
                         val eventsJson = dayObj.optJSONArray("events")
-
                         val events = mutableListOf<AIEvent>()
                         if (eventsJson != null) {
                             for (j in 0 until eventsJson.length()) {
                                 val evObj = eventsJson.getJSONObject(j)
-                                events.add(
-                                    AIEvent(
-                                        time = evObj.optString("time", "00:00"),
-                                        title = evObj.optString("title", "未命名活動"),
-                                        description = evObj.optString("description", ""),
-                                        type = evObj.optString("type", "ATTRACTION")
-                                    )
-                                )
+                                events.add(AIEvent(
+                                    time = evObj.optString("time", "00:00"),
+                                    title = evObj.optString("title", "未命名活動"),
+                                    description = evObj.optString("description", ""),
+                                    type = evObj.optString("type", "ATTRACTION")
+                                ))
                             }
                         }
                         dailyPlans.add(AIDailyPlan(dayIndex, events))
                     }
                 }
-
                 AIItinerary(tripName, description, dailyPlans)
-
             } catch (e: Exception) {
-                Log.e("AI_PLAN", "Error: ${e.message}")
-                e.printStackTrace()
+                Log.e("Gemini", "Plan Trip Error: ${e.message}")
                 null
-            }
-        }
-    }
-
-    // 2. 翻譯功能
-    suspend fun translate(text: String, sourceLang: String, targetLang: String): String {
-        return withContext(Dispatchers.IO) {
-            try {
-                val prompt = """
-                    請將以下 $sourceLang 翻譯成 $targetLang。
-                    直接給出翻譯結果，不要包含任何解釋或引號。
-                    原文：$text
-                """.trimIndent()
-
-                val response = textModel.generateContent(prompt)
-                response.text?.trim() ?: "翻譯失敗"
-            } catch (e: Exception) {
-                Log.e("AI_TRANSLATE", "Error: ${e.message}")
-                "連線錯誤"
             }
         }
     }
@@ -152,62 +126,30 @@ object GeminiHelper {
     suspend fun recommendPlaces(location: String, category: String, requirements: String = ""): List<Place> {
         return withContext(Dispatchers.IO) {
             try {
-                val categoryText = when (category) {
-                    "food" -> "美食餐廳、在地小吃"
-                    "hotel" -> "住宿、飯店、民宿"
-                    else -> "旅遊景點"
-                }
-
+                val categoryText = when (category) { "food" -> "美食餐廳"; "hotel" -> "住宿飯店"; else -> "旅遊景點" }
                 val requirementText = if (requirements.isNotBlank()) "特別需求：$requirements" else ""
 
                 val prompt = """
                     我目前在「$location」。$requirementText
                     請推薦 6 個附近的「$categoryText」。
-                    
                     請依照以下 JSON 格式回傳：
                     [
-                      {
-                        "name": "地點名稱",
-                        "description": "詳細介紹(約50字)",
-                        "rating": 4.5,
-                        "location": "地址或區域",
-                        "emoji": "📍",
-                        "keywords": "3個英文關鍵字(逗號分隔)"
-                      }
+                      { "name": "地點名稱", "description": "詳細介紹", "rating": 4.5, "location": "地址或區域", "emoji": "📍", "keywords": "關鍵字" }
                     ]
                 """.trimIndent()
 
-                val response = model.generateContent(prompt)
+                val response = getJsonModel().generateContent(prompt)
                 val jsonString = response.text ?: return@withContext emptyList()
-
                 val jsonArray = JSONArray(jsonString)
                 val places = mutableListOf<Place>()
-
-                val typeEnum = when (category) {
-                    "food" -> PlaceType.RESTAURANT
-                    else -> PlaceType.ATTRACTION
-                }
+                val typeEnum = when (category) { "food" -> PlaceType.RESTAURANT; else -> PlaceType.ATTRACTION }
 
                 for (i in 0 until jsonArray.length()) {
                     val obj = jsonArray.getJSONObject(i)
-                    places.add(
-                        Place(
-                            id = java.util.UUID.randomUUID().toString(),
-                            name = obj.optString("name"),
-                            type = typeEnum,
-                            rating = obj.optDouble("rating", 4.0),
-                            location = obj.optString("location"),
-                            description = obj.optString("description"),
-                            imageEmoji = obj.optString("emoji", "📍"),
-                            photoKeywords = obj.optString("keywords", "view")
-                        )
-                    )
+                    places.add(Place(java.util.UUID.randomUUID().toString(), obj.optString("name"), typeEnum, obj.optDouble("rating", 4.0), obj.optString("location"), obj.optString("description"), obj.optString("emoji", "📍"), obj.optString("keywords", "view")))
                 }
                 places
-            } catch (e: Exception) {
-                Log.e("AI_RECOMMEND", "Error: ${e.message}")
-                emptyList()
-            }
+            } catch (e: Exception) { emptyList() }
         }
     }
 
@@ -215,10 +157,11 @@ object GeminiHelper {
     suspend fun queryTransportation(origin: String, destination: String, date: String): String {
         return withContext(Dispatchers.IO) {
             try {
-                val prompt = "我想從 $origin 到 $destination，時間 $date。請列出推薦的交通方式(新幹線/火車/巴士)，包含時間與預估費用(繁體中文)。"
-                val response = textModel.generateContent(prompt)
+                val prompt = "我想從 $origin 到 $destination，時間 $date。請列出推薦的交通方式。"
+                val response = getTextModel().generateContent(prompt)
                 response.text ?: "無法查詢"
             } catch (e: Exception) { "查詢失敗" }
         }
     }
+
 }
