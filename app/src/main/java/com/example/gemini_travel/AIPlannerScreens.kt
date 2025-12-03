@@ -1,5 +1,6 @@
 package com.example.gemini_travel
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -29,7 +31,11 @@ import java.util.UUID
 // 1. 輸入條件畫面
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AIPlannerInputScreen(onStartPlanning: (String, Int, Float, String) -> Unit, onBackClick: () -> Unit) {
+fun AIPlannerInputScreen(
+    onStartPlanning: (String, Int, Float, String) -> Unit,
+    onBackClick: () -> Unit,
+    onNavToAccount: () -> Unit // ✅ 新增參數
+){
     var destination by remember { mutableStateOf("") }
     var daysStr by remember { mutableStateOf("5") }
     var budgetStr by remember { mutableStateOf("50000") }
@@ -37,6 +43,7 @@ fun AIPlannerInputScreen(onStartPlanning: (String, Int, Float, String) -> Unit, 
     val travelStyles = listOf("放鬆", "緊湊", "美食", "購物", "親子", "文化")
     var selectedStyles by remember { mutableStateOf(setOf<String>()) }
 
+    val context = LocalContext.current
     Scaffold(
         topBar = {
             TopAppBar(
@@ -106,6 +113,16 @@ fun AIPlannerInputScreen(onStartPlanning: (String, Int, Float, String) -> Unit, 
 
             Button(
                 onClick = {
+                    // ✅ 檢查 API Key 是否存在
+                    val model = MockData.selectedAIModel.value
+                    val hasKey = if (model == "Gemini") MockData.userGeminiApiKey.value.isNotBlank() else MockData.userOpenAiApiKey.value.isNotBlank()
+
+                    if (!hasKey) {
+                        Toast.makeText(context, "未設定 $model API Key，請前往設定。", Toast.LENGTH_LONG).show()
+                        onNavToAccount() // 跳轉
+                        return@Button
+                    }
+
                     if (destination.isNotEmpty() && daysStr.isNotEmpty()) {
                         onStartPlanning(destination, daysStr.toInt(), budgetStr.toFloatOrNull() ?: 0f, extraRequirements)
                     }

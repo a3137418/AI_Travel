@@ -174,7 +174,16 @@ fun MainApp() {
 
             // 翻譯助手 (位於 TranslationScreen.kt)
             composable("translation") {
-                TranslationScreen(onBackClick = { navController.popBackStack() })
+                // ✅ 傳入跳轉帳號頁面的 callback
+                TranslationScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onNavToAccount = {
+                        navController.navigate(Screen.Account.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                        }
+                    }
+                )
             }
 
             // 推薦頁面 (位於 RecommendationScreen.kt)
@@ -214,17 +223,21 @@ fun MainApp() {
             }
 
             // --- AI 規劃流程 ---
+            // AI 規劃流程
             composable("ai_planner_input") {
                 AIPlannerInputScreen(
-                    // [修正] 增加 extraRequirements 參數
                     onStartPlanning = { dest, days, budget, extra ->
-                        // 為了簡單起見，我們將 extra 也編碼進 URL 或透過 ViewModel 傳遞
-                        // 這裡示範將它拼接到 URL (注意: URL 長度限制，正式版建議用 ViewModel)
-                        // 由於這裡只是 Demo，我們暫時忽略它，或者將其編碼
                         val encodedExtra = java.net.URLEncoder.encode(extra, "UTF-8")
                         navController.navigate("ai_planner_loading/$dest/$days/$budget?extra=$encodedExtra")
                     },
-                    onBackClick = { navController.popBackStack() }
+                    onBackClick = { navController.popBackStack() },
+                    // ✅ 傳入跳轉帳號頁面的 callback
+                    onNavToAccount = {
+                        navController.navigate(Screen.Account.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
             composable(

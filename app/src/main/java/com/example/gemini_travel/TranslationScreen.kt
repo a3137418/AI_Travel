@@ -41,7 +41,9 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranslationScreen(onBackClick: () -> Unit) {
+fun TranslationScreen(
+    onBackClick: () -> Unit,
+    onNavToAccount: () -> Unit) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -73,7 +75,8 @@ fun TranslationScreen(onBackClick: () -> Unit) {
     }
 
     fun startSpeechToText() {
-        // 根據選擇的來源語言設定語音辨識語言
+        // ✅ 檢查 API Key (語音輸入不需要 Key，但後續翻譯需要)
+        // 這裡可以不擋，讓使用者先輸入，翻譯時再擋
         val langCode = when(sourceLang) {
             "繁體中文" -> "zh-TW"
             "英文" -> "en-US"
@@ -143,10 +146,20 @@ fun TranslationScreen(onBackClick: () -> Unit) {
     // 執行翻譯
     fun performTranslation() {
         focusManager.clearFocus()
+
+        // ✅ 檢查 API Key
+        val model = MockData.selectedAIModel.value
+        val hasKey = if (model == "Gemini") MockData.userGeminiApiKey.value.isNotBlank() else MockData.userOpenAiApiKey.value.isNotBlank()
+
+        if (!hasKey) {
+            Toast.makeText(context, "未設定 $model API Key，請前往設定。", Toast.LENGTH_LONG).show()
+            onNavToAccount() // 跳轉
+            return
+        }
+
         if (inputText.isNotEmpty()) {
             isTranslating = true
             scope.launch {
-                // ✅ 傳入 sourceLang 和 targetLang
                 outputText = UnifiedAIHelper.translate(inputText, sourceLang, targetLang)
                 isTranslating = false
             }
