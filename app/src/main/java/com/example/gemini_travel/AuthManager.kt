@@ -208,4 +208,16 @@ object AuthManager {
             Log.e("AuthManager", "登出錯誤: ${e.message}")
         }
     }
+    /**
+     * ✅ 發送重設密碼信件
+     */
+    suspend fun sendPasswordResetEmail(email: String): Result<String> {
+        return try {
+            auth.sendPasswordResetEmail(email).await()
+            Result.success("重設密碼信件已發送至 $email")
+        } catch (e: Exception) {
+            Log.e("AuthManager", "重設密碼失敗: ${e.message}")
+            Result.failure(e)
+        }
+    }
 }

@@ -121,7 +121,8 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
     var passwordError by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
-
+    // ✅ 新增：控制忘記密碼 Dialog 的狀態
+    var showForgotPasswordDialog by remember { mutableStateOf(false) }
     // Google Login
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -153,6 +154,51 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
         } else {
             Log.w("GoogleLogin", "使用者取消或失敗. Code: ${result.resultCode}")
         }
+    }
+    // ✅ 新增：忘記密碼 Dialog
+    if (showForgotPasswordDialog) {
+        var resetEmail by remember { mutableStateOf(email) } // 預帶入目前輸入的 Email
+
+        AlertDialog(
+            onDismissRequest = { showForgotPasswordDialog = false },
+            title = { Text("重設密碼") },
+            text = {
+                Column {
+                    Text("請輸入您的註冊 Email，我們將寄送重設密碼連結給您。", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = resetEmail,
+                        onValueChange = { resetEmail = it },
+                        label = { Text("Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (resetEmail.isNotBlank()) {
+                            scope.launch {
+                                val result = AuthManager.sendPasswordResetEmail(resetEmail)
+                                if (result.isSuccess) {
+                                    Toast.makeText(context, "信件已發送，請檢查您的信箱", Toast.LENGTH_LONG).show()
+                                    showForgotPasswordDialog = false
+                                } else {
+                                    Toast.makeText(context, "發送失敗: ${result.exceptionOrNull()?.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        } else {
+                            Toast.makeText(context, "請輸入 Email", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) { Text("發送") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgotPasswordDialog = false }) { Text("取消", color = Color.Gray) }
+            },
+            containerColor = Color.White
+        )
     }
 
     // 簡單驗證
@@ -338,7 +384,19 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                                 .padding(start = 4.dp)
                         )
                     }
-
+                    // ✅ 新增：忘記密碼按鈕 (放在密碼框下方，靠右)
+                    if (!isRegisterMode) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            TextButton(
+                                onClick = { showForgotPasswordDialog = true },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text("忘記密碼？", color = JapaneseColor.TextSecondary, fontSize = 12.sp)
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Spacer(Modifier.height(8.dp))
 
                     // Email 登入/註冊按鈕
