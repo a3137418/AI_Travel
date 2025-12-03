@@ -181,6 +181,8 @@ dependencies {
     implementation("com.google.android.libraries.places:places:3.3.0")
     // ✅ Google Play Services Auth (用於 Google 登入)
     implementation("com.google.android.gms:play-services-auth:21.0.0")
+    // ✅ Google ML Kit 翻譯 (免費、可離線)
+    implementation("com.google.mlkit:translate:17.0.2")
     // ✅ 加入這行：讓 Google Task (Firebase/Maps/Places) 支援 await()
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1") // 如果還沒加

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.location.Geocoder
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -68,7 +69,8 @@ import java.util.Locale
 @Composable
 fun RecommendationScreen(
     initialType: String = "spot",
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onNavToAccount: () -> Unit // ✅ 新增：跳轉回調
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -85,11 +87,21 @@ fun RecommendationScreen(
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
 
     fun fetchRecommendations(location: String, type: String, requirements: String) {
+        // ✅ 檢查 API Key
+        val model = MockData.selectedAIModel.value
+        val hasKey = if (model == "Gemini") MockData.userGeminiApiKey.value.isNotBlank() else MockData.userOpenAiApiKey.value.isNotBlank()
+
+        if (!hasKey) {
+            Toast.makeText(context, "未設定 $model API Key，請前往設定。", Toast.LENGTH_LONG).show()
+            onNavToAccount() // 跳轉
+            return
+        }
         scope.launch {
             isLoading = true
             errorMessage = null
             recommendations = emptyList()
 
+            // ✅ 改用 UnifiedAIHelper 支援雙模型
             val results = UnifiedAIHelper.recommendPlaces(location, type, requirements)
 
             if (results.isNotEmpty()) {

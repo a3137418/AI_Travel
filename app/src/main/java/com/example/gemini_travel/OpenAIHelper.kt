@@ -20,6 +20,7 @@ object OpenAIHelper {
     // ✅ 預設 API Key (從 BuildConfig 讀取，可選)
     private const val DEFAULT_API_KEY = BuildConfig.OPENAI_API_KEY
 
+
     private suspend fun callOpenAI(
         prompt: String,
         temperature: Float = 0.7f,
@@ -52,7 +53,7 @@ object OpenAIHelper {
 
                 // ✅ 構建請求體
                 val requestBody = JSONObject().apply {
-                    put("model", "gpt-4o-mini") // ✅ 使用較便宜的模型
+                    put("model", "gpt-5-nano") // ✅ 使用較便宜的模型
                     put("messages", JSONArray().apply {
                         put(JSONObject().apply {
                             put("role", "user")
@@ -163,11 +164,20 @@ object OpenAIHelper {
             AIItinerary(tripName, description, dailyPlans)
         } catch (e: Exception) { null }
     }
-
     // 3. 推薦
     suspend fun recommendPlaces(location: String, category: String, requirements: String = ""): List<Place> {
-        val prompt = "推薦 $location 的 $category (需求:$requirements)。回傳 JSON Array: [{name, description, rating, location, emoji, keywords}]"
-        val jsonString = callOpenAI(prompt)
+        val categoryText = when (category) { "food" -> "美食餐廳"; "hotel" -> "住宿飯店"; else -> "旅遊景點" }
+
+        val prompt = """
+            我目前在「$location」。需求：$requirements
+            請推薦 20 個附近的「$categoryText」。
+            請回傳 JSON Array，每個物件包含：
+            { "name": "名稱", "description": "30字簡介", "rating": 4.5, "location": "區域", "emoji": "📍", "keywords": "英文關鍵字" }
+            不要使用 Markdown，直接回傳 JSON。
+        """.trimIndent()
+
+        val jsonString = callOpenAI(prompt, maxTokens = 3500) // ✅ 增加 Token 上限
+
         return try {
             val cleanJson = jsonString.replace("```json", "").replace("```", "").trim()
             val jsonArray = JSONArray(cleanJson)
@@ -175,12 +185,11 @@ object OpenAIHelper {
             val typeEnum = when (category) { "food" -> PlaceType.RESTAURANT; else -> PlaceType.ATTRACTION }
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
-                places.add(Place(UUID.randomUUID().toString(), obj.optString("name"), typeEnum, 4.5, obj.optString("location"), obj.optString("description"), "📍", "view"))
+                places.add(Place(UUID.randomUUID().toString(), obj.optString("name"), typeEnum, obj.optDouble("rating", 4.5), obj.optString("location"), obj.optString("description"), obj.optString("emoji", "📍"), obj.optString("keywords", "view")))
             }
             places
         } catch(e: Exception) { emptyList() }
     }
-
     // 4. 交通
     suspend fun queryTransportation(origin: String, destination: String, date: String): String {
         return callOpenAI("交通查詢：從 $origin 到 $destination，時間 $date")

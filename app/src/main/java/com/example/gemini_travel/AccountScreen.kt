@@ -513,8 +513,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     var showAiModelDialog by remember { mutableStateOf(false) }
 
 // ✅ 修正：使用兩個獨立的 state 來暫存輸入值，按下儲存才寫回 MockData
-    var tempGeminiKey by remember { mutableStateOf(MockData.userGeminiApiKey.value) }
-    var tempOpenAiKey by remember { mutableStateOf(MockData.userOpenAiApiKey.value) }
+
 
     var showGallery by remember { mutableStateOf(false) }
     var showAvatarOptions by remember { mutableStateOf(false) }
@@ -563,6 +562,11 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
     // ✅ 優化版 AI 設定 Dialog
     if (showAiModelDialog) {
+        // 使用 remember 確保在 Dialog 開啟期間變數是獨立的，不會互相干擾
+        var tempGeminiKey by remember { mutableStateOf(MockData.userGeminiApiKey.value) }
+        var tempOpenAiKey by remember { mutableStateOf(MockData.userOpenAiApiKey.value) }
+        var tempModel by remember { mutableStateOf(selectedModel) }
+
         AlertDialog(
             onDismissRequest = { showAiModelDialog = false },
             title = { Text("AI 模型與金鑰設定") },
@@ -571,34 +575,36 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // 1. 模型選擇
                     Text("選擇預設模型", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
+
+                    // 模型選擇
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "Gemini" }.padding(8.dp)) {
-                            RadioButton(selected = selectedModel == "Gemini", onClick = { selectedModel = "Gemini" })
-                            Text("Google Gemini 2.5 Flash") // ✅ 名稱更新
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { tempModel = "Gemini" }.padding(8.dp)) {
+                            RadioButton(selected = tempModel == "Gemini", onClick = { tempModel = "Gemini" })
+                            Text("Google Gemini 2.5 Flash") // ✅ 更新名稱
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "GPT-4o" }.padding(8.dp)) {
-                            RadioButton(selected = selectedModel == "GPT-4o", onClick = { selectedModel = "GPT-4o" })
-                            Text("OpenAI GPT-4o")
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { tempModel = "GPT-5-nano" }.padding(8.dp)) {
+                            RadioButton(selected = tempModel == "GPT-5-nano", onClick = { tempModel = "GPT-5-nano" })
+                            Text("OpenAI GPT-5-nano")
                         }
                     }
 
                     Divider()
 
-                    // 2. Gemini Key 輸入區
+                    // Gemini Key 輸入
                     Column {
                         Text("Gemini API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = tempGeminiKey,
-                            onValueChange = { tempGeminiKey = it }, // ✅ 獨立變數
+                            onValueChange = { tempGeminiKey = it },
                             placeholder = { Text("AIzaSy...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(4.dp))
+                        // ✅ 申請連結
                         Text(
-                            text = "👉 點此免費申請 Gemini Key(有限額)",
+                            text = "👉 點此免費申請 Gemini Key",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
@@ -608,19 +614,20 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         )
                     }
 
-                    // 3. OpenAI Key 輸入區
+                    // OpenAI Key 輸入
                     Column {
                         Text("OpenAI API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
                             value = tempOpenAiKey,
-                            onValueChange = { tempOpenAiKey = it }, // ✅ 獨立變數
+                            onValueChange = { tempOpenAiKey = it },
                             placeholder = { Text("sk-...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(4.dp))
+                        // ✅ 申請連結
                         Text(
-                            text = "👉 點此免費申請 OpenAI Key(有限額)",
+                            text = "👉 點此申請 OpenAI Key (需付費)",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
@@ -630,14 +637,14 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         )
                     }
 
-                    // ✅ [新增] 免責聲明 (橘色背景)
+                    // ✅ 免責聲明
                     Surface(
                         color = Color(0xFFFFF3E0),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "⚠️ 免責聲明：\n本平台僅暫存您的 API Key 於本機記憶體中，用於發送請求，絕不會儲存至伺服器或挪作他用。建議使用官方提供的免費額度 Key (限制流量) 以避免產生額外費用。",
+                            text = "⚠️ 免責聲明：\n本平台僅將您的 API Key 暫存於本機記憶體中以發送請求，絕不會儲存至伺服器或挪作他用。\n建議申請官方免費提供的 Key (限制流量) 以避免產生額外費用。",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFE65100),
                             modifier = Modifier.padding(12.dp)
@@ -648,10 +655,9 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             confirmButton = {
                 Button(
                     onClick = {
-                        // ✅ 按下儲存才寫回 MockData
-                        MockData.selectedAIModel.value = selectedModel
-                        MockData.userGeminiApiKey.value = tempGeminiKey
-                        MockData.userOpenAiApiKey.value = tempOpenAiKey
+                        // ✅ 修改：使用 saveAiSettings，這樣才會存進 SharedPreferences
+                        MockData.saveAiSettings(selectedModel, tempGeminiKey, tempOpenAiKey)
+
                         showAiModelDialog = false
                         scope.launch { snackbarHostState.showSnackbar("AI 設定已更新") }
                     },

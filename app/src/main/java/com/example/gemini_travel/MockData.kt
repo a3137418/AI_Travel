@@ -1,5 +1,7 @@
 package com.example.gemini_travel
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,15 @@ object MockData {
     // ✅ 兩組 API Key 分開儲存
     var userGeminiApiKey = mutableStateOf("")
     var userOpenAiApiKey = mutableStateOf("")
+
+    // ✅ SharedPreferences 設定
+    private const val PREFS_NAME = "gemini_travel_prefs"
+    private const val KEY_GEMINI = "key_gemini"
+    private const val KEY_OPENAI = "key_openai"
+    private const val KEY_MODEL = "key_model"
+    private lateinit var prefs: SharedPreferences
+
+
     // UI 狀態
     val trips = mutableStateListOf<Trip>()
     val tickets = mutableStateListOf<Ticket>()
@@ -50,11 +61,30 @@ object MockData {
     private var packingListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var profileListener: com.google.firebase.firestore.ListenerRegistration? = null
 
-    // --- 初始化 ---
-    fun initialize() {
+    // ✅ 初始化 (需傳入 Context 以讀取設定)
+    fun initialize(context: Context) {
+        // 1. 讀取已儲存的 API Key
         try {
-            auth = Firebase.auth
-            db = Firebase.firestore
+            prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            selectedAIModel.value = prefs.getString(KEY_MODEL, "Gemini") ?: "Gemini"
+            userGeminiApiKey.value = prefs.getString(KEY_GEMINI, "") ?: ""
+            userOpenAiApiKey.value = prefs.getString(KEY_OPENAI, "") ?: ""
+            Log.d(TAG, "✅ API Key 已讀取")
+        } catch (e: Exception) {
+            Log.e(TAG, "讀取設定失敗: ${e.message}")
+        }
+
+        // 2. 初始化 Firebase
+        initFirebase()
+    }
+    // 多載：僅初始化 Firebase (給自動登入用)
+    fun initialize() {
+        initFirebase()
+    }
+    private fun initFirebase() {
+        try {
+            if (!::auth.isInitialized) auth = Firebase.auth
+            if (!::db.isInitialized) db = Firebase.firestore
             val currentUser = auth.currentUser
             if (currentUser != null) {
                 userId = currentUser.uid
@@ -64,7 +94,22 @@ object MockData {
             Log.e(TAG, "Firebase 初始化失敗: ${e.message}")
         }
     }
+    // ✅ 儲存設定到手機
+    fun saveAiSettings(model: String, geminiKey: String, openAiKey: String) {
+        selectedAIModel.value = model
+        userGeminiApiKey.value = geminiKey
+        userOpenAiApiKey.value = openAiKey
 
+        if (::prefs.isInitialized) {
+            prefs.edit().apply {
+                putString(KEY_MODEL, model)
+                putString(KEY_GEMINI, geminiKey)
+                putString(KEY_OPENAI, openAiKey)
+                apply()
+            }
+            Log.d(TAG, "✅ API Key 已儲存")
+        }
+    }
     fun clearData() {
         userId = ""
         // 移除監聽
@@ -81,10 +126,7 @@ object MockData {
         trips.clear(); tickets.clear(); expenses.clear(); tripEvents.clear(); packingList.clear(); allUserPhotos.clear()
         userProfile.value = UserProfile("載入中...", "")
 
-        // 登出時是否要清空 API Key 取決於您的需求，這裡暫時保留，避免使用者重登入要重輸
-        // 清空狀態
-        trips.clear(); tickets.clear(); expenses.clear(); tripEvents.clear(); packingList.clear(); allUserPhotos.clear()
-        userProfile.value = UserProfile("載入中...", "")
+
     }
 
     private fun startListening() {

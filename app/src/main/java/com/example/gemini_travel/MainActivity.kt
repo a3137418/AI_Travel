@@ -37,23 +37,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
 
+        // ✅ 關鍵修改：傳入 Context (this)
+        // 這樣 MockData 才能讀取手機裡的 SharedPreferences
+        MockData.initialize(this)
+
         val MAPS_API_KEY = BuildConfig.MAPS_API_KEY
-        // [新增] 初始化 Firebase (重要！)
-        MockData.initialize()
-// ✅ 初始化 Places SDK (使用你的 API Key)
         if (!Places.isInitialized()) {
             Places.initialize(applicationContext, MAPS_API_KEY)
-            // 注意：這裡通常建議用 local.properties 的 MAPS_API_KEY，
-            // 如果您跟 OpenAI 用同一個 key 變數管理也可以，但建議分開。
-            // 假設您在 AndroidManifest 已經填過 Key，這裡可以直接讀取 string resource 或是 BuildConfig
         }
+
         setContent {
-            // 套用 Theme.kt 中的主題
             TravelMateTheme {
                 MainApp()
             }
         }
-
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -194,7 +191,15 @@ fun MainApp() {
                 val type = backStackEntry.arguments?.getString("type") ?: "all"
                 RecommendationScreen(
                     initialType = type,
-                    onBackClick = { navController.popBackStack() }
+                    onBackClick = { navController.popBackStack() },
+                    // ✅ 傳入跳轉到帳號頁面的 callback
+                    onNavToAccount = {
+                        navController.navigate(Screen.Account.route) {
+                            // 避免堆疊過深，可選擇性清除 back stack
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
 

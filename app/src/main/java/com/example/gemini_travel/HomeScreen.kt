@@ -140,7 +140,7 @@ fun QuickActionsGrid(
 ) {
     // 定義 6 個功能按鈕
     val actions = listOf(
-        QuickActionData("翻譯助手", "即時溝通", Icons.Filled.Translate, Color(0xFFEFF4FF), Color(0xFFD3DAFF), onTranslate),
+        QuickActionData("AI翻譯助手", "即時溝通", Icons.Filled.Translate, Color(0xFFEFF4FF), Color(0xFFD3DAFF), onTranslate),
         QuickActionData("幣值換算", "即時匯率", Icons.Filled.CurrencyExchange, Color(0xFFFFF0E6), Color(0xFFFBD4B4), onCurrency),
         QuickActionData("打包清單", "出發檢查", Icons.Filled.Checklist, Color(0xFFEFF7F2), Color(0xFFD2E9DC), onPacking),
         QuickActionData("景點推薦", "熱門秘境", Icons.Filled.Place, Color(0xFFFDF2FF), Color(0xFFEBC9FF)) { onRecommend("spot") },

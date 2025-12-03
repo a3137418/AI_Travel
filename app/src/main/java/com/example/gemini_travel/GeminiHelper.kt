@@ -14,7 +14,7 @@ import org.json.JSONObject
  */
 object GeminiHelper {
 
-    // 1. 動態取得 API Key (使用者設定優先 -> 其次 BuildConfig)
+    // ✅ 動態讀取
     private fun getApiKey(): String {
         val customKey = MockData.userGeminiApiKey.value
         return if (customKey.isNotBlank()) customKey else BuildConfig.GEMINI_API_KEY
@@ -131,7 +131,7 @@ object GeminiHelper {
 
                 val prompt = """
                     我目前在「$location」。$requirementText
-                    請推薦 6 個附近的「$categoryText」。
+                    請推薦 20 個附近的「$categoryText」。
                     請依照以下 JSON 格式回傳：
                     [
                       { "name": "地點名稱", "description": "詳細介紹", "rating": 4.5, "location": "地址或區域", "emoji": "📍", "keywords": "關鍵字" }
