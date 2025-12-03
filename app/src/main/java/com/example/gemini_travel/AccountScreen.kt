@@ -598,7 +598,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "👉 點此免費申請 Gemini Key",
+                            text = "👉 點此免費申請 Gemini Key(有限額)",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
@@ -620,7 +620,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "👉 點此申請 OpenAI Key",
+                            text = "👉 點此免費申請 OpenAI Key(有限額)",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {

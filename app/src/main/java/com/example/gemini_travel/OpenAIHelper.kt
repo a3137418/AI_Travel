@@ -14,34 +14,45 @@ import java.util.UUID
 
 object OpenAIHelper {
 
-    // 預設 Azure 設定
+    // ✅ 官方 OpenAI API 端點
+    private const val OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
+
+    // ✅ 預設 API Key (從 BuildConfig 讀取，可選)
     private const val DEFAULT_API_KEY = BuildConfig.OPENAI_API_KEY
-    private const val AZURE_API_URL = "https://a3137-mii9wgng-eastus2.openai.azure.com/openai/v1/chat/completions"
 
-    // 官方 OpenAI 設定
-    private const val OPENAI_STD_URL = "https://api.openai.com/v1/chat/completions"
-
-    private suspend fun callOpenAI(prompt: String, temperature: Float = 0.7f, maxTokens: Int = 1000): String {
+    private suspend fun callOpenAI(
+        prompt: String,
+        temperature: Float = 0.7f,
+        maxTokens: Int = 1000
+    ): String {
         return withContext(Dispatchers.IO) {
             var connection: HttpURLConnection? = null
             try {
-                // ✅ 判斷邏輯：有自訂 Key -> 用官方 API；無自訂 Key -> 用 Azure
+                // ✅ 優先使用用戶自訂的 Key，否則使用預設 Key
                 val customKey = MockData.userOpenAiApiKey.value
-                val (apiKey, apiUrl) = if (customKey.isNotBlank()) {
-                    customKey to OPENAI_STD_URL
+                val apiKey = if (customKey.isNotBlank()) {
+                    Log.d("OpenAI", "✅ 使用自訂 API Key")
+                    customKey
+                } else if (DEFAULT_API_KEY.isNotBlank()) {
+                    Log.d("OpenAI", "✅ 使用預設 API Key")
+                    DEFAULT_API_KEY
                 } else {
-                    DEFAULT_API_KEY to AZURE_API_URL
+                    Log.e("OpenAI", "❌ 未設定 API Key")
+                    return@withContext "錯誤：請在設定中輸入 OpenAI API Key"
                 }
 
-                val url = URL(apiUrl)
+                val url = URL(OPENAI_API_URL)
                 connection = url.openConnection() as HttpURLConnection
                 connection.requestMethod = "POST"
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("Authorization", "Bearer $apiKey")
                 connection.doOutput = true
+                connection.connectTimeout = 30000 // 30 秒超時
+                connection.readTimeout = 30000
 
+                // ✅ 構建請求體
                 val requestBody = JSONObject().apply {
-                    put("model", "gpt-4o")
+                    put("model", "gpt-4o-mini") // ✅ 使用較便宜的模型
                     put("messages", JSONArray().apply {
                         put(JSONObject().apply {
                             put("role", "user")
@@ -52,21 +63,55 @@ object OpenAIHelper {
                     put("max_tokens", maxTokens)
                 }
 
+                Log.d("OpenAI", "📤 發送請求: ${requestBody.toString().take(100)}...")
+
                 OutputStreamWriter(connection.outputStream).use { writer ->
                     writer.write(requestBody.toString())
                     writer.flush()
                 }
 
-                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    val response = BufferedReader(InputStreamReader(connection.inputStream)).use { it.readText() }
+                val responseCode = connection.responseCode
+                Log.d("OpenAI", "📥 回應代碼: $responseCode")
+
+                if (responseCode == HttpURLConnection.HTTP_OK) {
+                    val response = BufferedReader(
+                        InputStreamReader(connection.inputStream)
+                    ).use { it.readText() }
+
+                    Log.d("OpenAI", "✅ API 回應成功")
+
                     val jsonResponse = JSONObject(response)
-                    jsonResponse.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim()
+                    val content = jsonResponse
+                        .getJSONArray("choices")
+                        .getJSONObject(0)
+                        .getJSONObject("message")
+                        .getString("content")
+                        .trim()
+
+                    return@withContext content
                 } else {
-                    val err = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                    Log.e("OpenAI", "API Error: ${connection.responseCode} - $err")
-                    "錯誤：API 回傳 ${connection.responseCode}"
+                    val errorStream = connection.errorStream
+                    val errorResponse = if (errorStream != null) {
+                        BufferedReader(InputStreamReader(errorStream)).use { it.readText() }
+                    } else {
+                        "無錯誤詳情"
+                    }
+
+                    Log.e("OpenAI", "❌ API 錯誤 $responseCode: $errorResponse")
+
+                    // ✅ 根據錯誤碼提供友善提示
+                    return@withContext when (responseCode) {
+                        401 -> "錯誤：API Key 無效，請檢查設定"
+                        429 -> "錯誤：請求過於頻繁，請稍後再試"
+                        500, 502, 503 -> "錯誤：OpenAI 服務暫時無法使用"
+                        else -> "錯誤：API 回傳 $responseCode"
+                    }
                 }
+            } catch (e: java.net.SocketTimeoutException) {
+                Log.e("OpenAI", "❌ 連線超時", e)
+                "錯誤：連線超時，請檢查網路"
             } catch (e: Exception) {
+                Log.e("OpenAI", "❌ 呼叫失敗", e)
                 e.printStackTrace()
                 "連線錯誤：${e.message}"
             } finally {
