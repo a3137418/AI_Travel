@@ -41,22 +41,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -65,6 +72,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlin.io.path.Path
 
 
 @Composable
@@ -593,7 +601,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                 showAvatarCropper = false
                 scope.launch {
                     isUploadingAvatar = true
-                    val url = PhotoManager.uploadAvatarBitmap(bitmap)
+                    val url = PhotoManager.uploadAvatar(bitmap)
                     if (url != null) {
                         MockData.updateUserAvatar(url)
                         snackbarHostState.showSnackbar("頭像更新成功")
@@ -1125,97 +1133,266 @@ fun AvatarCropDialog(
     onCropConfirm: (Bitmap) -> Unit
 ) {
     val context = LocalContext.current
-    // 載入原始 Bitmap
+
+    // ✅ 載入原始 Bitmap 並確保是軟體模式
     val bitmap = remember(imageUri) {
-        if (Build.VERSION.SDK_INT < 28) {
+        val original = if (Build.VERSION.SDK_INT < 28) {
             MediaStore.Images.Media.getBitmap(context.contentResolver, imageUri)
         } else {
             val source = ImageDecoder.createSource(context.contentResolver, imageUri)
             ImageDecoder.decodeBitmap(source)
         }
+
+        // 將 Hardware Bitmap 轉換為軟體 Bitmap
+        original.copy(Bitmap.Config.ARGB_8888, true)
     }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(Color.Black),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .systemBarsPadding()
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .clip(RectangleShape)
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(0.5f, 5f)
-                            offset += pan
-                        }
-                    },
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                // 1. 顯示圖片 (可移動縮放)
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
-                            translationX = offset.x,
-                            translationY = offset.y
-                        ),
-                    contentScale = ContentScale.Fit
+                Text(
+                    text = "調整頭像",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(16.dp)
                 )
 
-                // 2. 遮罩 (圓形中間透明，四周半透明黑)
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val circleRadius = 300.dp.toPx() / 2
-                    val circleCenter = center
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coordinates ->
+                            containerSize = coordinates.size
+                        }
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                scale = (scale * zoom).coerceIn(0.5f, 5f)
+                                offset += pan
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    // ✅ 1. 底層：完整的圖片（黑色背景）
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offset.x,
+                                    translationY = offset.y
+                                ),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
 
-                    // 畫半透明背景
-                    drawRect(Color.Black.copy(alpha = 0.6f))
+                    // ✅ 2. 頂層：只有遮罩和圓框（使用 graphicsLayer 實現透明）
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(alpha = 0.99f) // ✅ 啟用圖層合成
+                    ) {
+                        val circleRadius = 300.dp.toPx() / 2
+                        val circleCenter = center
 
-                    // 挖洞 (利用 BlendMode.Clear)
-                    drawCircle(
-                        color = Color.Transparent,
-                        radius = circleRadius,
-                        center = circleCenter,
-                        blendMode = BlendMode.Clear
-                    )
+                        // ✅ 使用 clipPath 方式：畫整個半透明矩形，但排除圓形區域
+                        drawIntoCanvas { canvas ->
+                            val path = Path().apply {
+                                // 添加整個畫布的矩形
+                                addRect(Rect(0f, 0f, size.width, size.height))
+                                // 減去圓形區域
+                                addOval(
+                                    Rect(
+                                        circleCenter.x - circleRadius,
+                                        circleCenter.y - circleRadius,
+                                        circleCenter.x + circleRadius,
+                                        circleCenter.y + circleRadius
+                                    )
+                                )
+                            }
 
-                    // 畫白圈框
-                    drawCircle(
-                        color = Color.White,
-                        radius = circleRadius,
-                        center = circleCenter,
-                        style = Stroke(width = 2.dp.toPx())
-                    )
+                            // 設置填充規則為 EvenOdd，這樣圓形區域會被"挖空"
+                            path.fillType = PathFillType.EvenOdd
+
+                            // 畫半透明黑色，圓形區域會是透明的
+                            canvas.drawPath(
+                                path,
+                                Paint().apply {
+                                    color = Color.Black.copy(alpha = 0.6f)
+                                }
+                            )
+                        }
+
+                        // ✅ 畫白色圓框
+                        drawCircle(
+                            color = Color.White,
+                            radius = circleRadius,
+                            center = circleCenter,
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                    }
                 }
-            }
 
-            // 底部按鈕
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                TextButton(onClick = onDismiss) { Text("取消", color = Color.White) }
-                Button(
-                    onClick = {
-                        // 裁切邏輯：這裡簡化為直接縮放原圖，實際裁切需要 Canvas 操作
-                        // 為求穩定，這裡我們上傳原圖的縮放版，或直接回傳原圖
-                        // 進階裁切建議使用 library，這裡回傳原圖以示範流程
-                        onCropConfirm(bitmap)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
-                ) { Text("確認使用") }
+                Text(
+                    text = "雙指縮放、拖曳調整位置",
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color.White
+                        ),
+                        border = BorderStroke(1.dp, Color.White),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("取消", fontSize = 16.sp)
+                    }
+
+                    Spacer(Modifier.width(16.dp))
+
+                    Button(
+                        onClick = {
+                            try {
+                                val croppedBitmap = cropCircularBitmap(
+                                    bitmap = bitmap,
+                                    scale = scale,
+                                    offset = offset,
+                                    containerSize = containerSize,
+                                    circleDiameter = 300.dp.value * context.resources.displayMetrics.density
+                                )
+                                onCropConfirm(croppedBitmap)
+                            } catch (e: Exception) {
+                                Log.e("AvatarCrop", "裁切失敗: ${e.message}", e)
+                                Toast.makeText(context, "裁切失敗，請重試", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = JapaneseColor.Primary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("確認使用", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
+}
+
+// cropCircularBitmap 函數保持不變
+private fun cropCircularBitmap(
+    bitmap: Bitmap,
+    scale: Float,
+    offset: Offset,
+    containerSize: IntSize,
+    circleDiameter: Float
+): Bitmap {
+    val containerCenterX = containerSize.width / 2f
+    val containerCenterY = containerSize.height / 2f
+
+    val bitmapAspectRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
+    val containerAspectRatio = containerSize.width.toFloat() / containerSize.height.toFloat()
+
+    val (displayWidth, displayHeight) = if (bitmapAspectRatio > containerAspectRatio) {
+        containerSize.height * bitmapAspectRatio to containerSize.height.toFloat()
+    } else {
+        containerSize.width.toFloat() to containerSize.width / bitmapAspectRatio
+    }
+
+    val scaledWidth = displayWidth * scale
+    val scaledHeight = displayHeight * scale
+
+    val imageLeft = containerCenterX - scaledWidth / 2 + offset.x
+    val imageTop = containerCenterY - scaledHeight / 2 + offset.y
+
+    val circleRadius = circleDiameter / 2
+    val circleCenterInImage = Offset(
+        x = (containerCenterX - imageLeft) / scaledWidth * bitmap.width,
+        y = (containerCenterY - imageTop) / scaledHeight * bitmap.height
+    )
+    val circleRadiusInImage = (circleRadius / scaledWidth) * bitmap.width
+
+    val cropSize = (circleRadiusInImage * 2).toInt()
+        .coerceAtMost(bitmap.width)
+        .coerceAtMost(bitmap.height)
+        .coerceAtLeast(1)
+
+    val left = (circleCenterInImage.x - circleRadiusInImage).toInt()
+        .coerceIn(0, bitmap.width - cropSize)
+    val top = (circleCenterInImage.y - circleRadiusInImage).toInt()
+        .coerceIn(0, bitmap.height - cropSize)
+
+    // ✅ Step 1: 裁切正方形區域
+    val croppedSquare = Bitmap.createBitmap(bitmap, left, top, cropSize, cropSize)
+        .copy(Bitmap.Config.ARGB_8888, true)
+
+    // ✅ Step 2: 創建圓形 Bitmap
+    val output = Bitmap.createBitmap(cropSize, cropSize, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(output)
+
+    // ✅ 關鍵：先畫圓形區域，再用 SRC_IN 模式畫圖片
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        isFilterBitmap = true
+    }
+
+    // 先畫一個圓形路徑
+    val path = android.graphics.Path().apply {
+        addCircle(cropSize / 2f, cropSize / 2f, cropSize / 2f, android.graphics.Path.Direction.CW)
+    }
+    canvas.clipPath(path)
+
+    // 然後畫圖片
+    canvas.drawBitmap(croppedSquare, 0f, 0f, paint)
+
+    // ✅ 記得釋放
+    croppedSquare.recycle()
+
+    Log.d("AvatarCrop", "✅ 裁切完成: ${output.width}x${output.height}, hasAlpha=${output.hasAlpha()}")
+
+    return output
 }
 // ✅ 相簿 Dialog (支援多選上傳)
 // ✅ 修復 AccountScreen.kt 中的 PhotoGalleryDialog

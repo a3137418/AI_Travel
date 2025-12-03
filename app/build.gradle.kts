@@ -188,6 +188,8 @@ dependencies {
     // ✅ 新增：Firebase Storage (用於上傳圖片)
     implementation("com.google.firebase:firebase-storage-ktx")
     implementation(libs.identity.jvm)
+    implementation(libs.androidx.compose.ui.geometry)
+    implementation(libs.androidx.ui.graphics)
 
     // Testing
     testImplementation("junit:junit:4.13.2")

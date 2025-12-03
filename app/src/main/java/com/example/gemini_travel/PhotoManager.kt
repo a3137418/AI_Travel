@@ -6,10 +6,12 @@ import android.util.Log
 import com.android.identity.util.UUID
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 object PhotoManager {
@@ -91,26 +93,38 @@ object PhotoManager {
             null
         }
     }
+    /**
+     * ✅ [新增] 給 UI 層呼叫的 helper：接收 Bitmap，轉成 ByteArray 後上傳
+     */
+    suspend fun uploadAvatar(bitmap: Bitmap): String? {
+        // 1. 將 Bitmap 壓縮轉為 ByteArray
+        val baos = ByteArrayOutputStream()
+        // JPEG 格式，品質 80 (可依需求調整 0-100)
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, baos)
+        val data = baos.toByteArray()
 
+        // 2. 呼叫原本接收 ByteArray 的函式
+        return uploadAvatar(data)
+    }
     /**
      * ✅ 上傳 Bitmap (裁切後的頭像)
      */
-    suspend fun uploadAvatarBitmap(bitmap: Bitmap): String? {
-        val uid = auth.currentUser?.uid ?: return null
-        return try {
-            val fileName = "users/$uid/profile/avatar_cropped.jpg"
-            val imageRef = storage.reference.child(fileName)
+    suspend fun uploadAvatar(imageBytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        try {
+            val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return@withContext null
+            val storageRef = FirebaseStorage.getInstance().reference
+            val avatarRef = storageRef.child("avatars/$userId/avatar_${System.currentTimeMillis()}.jpg")
 
-            val baos = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, baos)
-            val data = baos.toByteArray()
+            Log.d("PhotoManager", "📤 上傳頭像中...")
 
-            imageRef.putBytes(data).await()
+            val uploadTask = avatarRef.putBytes(imageBytes).await()
+            val downloadUrl = avatarRef.downloadUrl.await().toString()
 
-            val url = imageRef.downloadUrl.await().toString()
-            "$url?t=${System.currentTimeMillis()}"
+            Log.d("PhotoManager", "✅ 上傳完成: $downloadUrl")
+
+            return@withContext downloadUrl
         } catch (e: Exception) {
-            Log.e(TAG, "裁切頭像上傳失敗", e)
+            Log.e("PhotoManager", "❌ 上傳失敗: ${e.message}", e)
             null
         }
     }
