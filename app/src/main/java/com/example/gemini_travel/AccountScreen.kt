@@ -842,6 +842,11 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                                     fontWeight = FontWeight.Bold,
                                     color = JapaneseColor.TextPrimary
                                 )
+                                Text(
+                                    text = if (newEmail.isBlank()) "Traveler" else newEmail,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = JapaneseColor.TextSecondary
+                                )
                                 if (newHomeCity.isNotBlank()) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
