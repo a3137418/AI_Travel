@@ -538,7 +538,41 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         }
     }
 
+    // ✅ [補回] 頭像選擇器
+    val avatarPickerLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            tempAvatarUri = uri
+            showAvatarOptions = false
+            showAvatarCropper = true // 開啟裁切
+        }
+    }
+    // ✅ [補回] 頭像選單 Dialog
+    if (showAvatarOptions) {
+        AlertDialog(onDismissRequest = { showAvatarOptions = false }, title = { Text("編輯頭像") }, text = { Column { ListItem(headlineContent = { Text("從相簿選擇") }, leadingContent = { Icon(Icons.Default.PhotoLibrary, null) }, modifier = Modifier.clickable { avatarPickerLauncher.launch("image/*") }); if (!userProfile.avatarUrl.isNullOrBlank()) { ListItem(headlineContent = { Text("移除目前頭像", color = Color.Red) }, leadingContent = { Icon(Icons.Default.Delete, null, tint = Color.Red) }, modifier = Modifier.clickable { MockData.updateUserAvatar(null); showAvatarOptions = false }) } } }, confirmButton = { TextButton(onClick = { showAvatarOptions = false }) { Text("取消") } })
+    }
 
+    // ✅ [補回] 裁切視窗
+    if (showAvatarCropper && tempAvatarUri != null) {
+        AvatarCropDialog(
+            imageUri = tempAvatarUri!!,
+            onDismiss = { showAvatarCropper = false },
+            onCropConfirm = { bitmap ->
+                showAvatarCropper = false
+                scope.launch {
+                    isUploadingAvatar = true
+                    // 使用 PhotoManager.uploadAvatar (Bitmap版)
+                    val url = PhotoManager.uploadAvatar(bitmap)
+                    if (url != null) {
+                        MockData.updateUserAvatar(url)
+                        snackbarHostState.showSnackbar("頭像更新成功")
+                    } else {
+                        Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
+                    }
+                    isUploadingAvatar = false
+                }
+            }
+        )
+    }
     LaunchedEffect(userProfile) {
         newName = userProfile.name
         newEmail = userProfile.email
@@ -705,26 +739,6 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     }
 
 
-    if (showAvatarCropper && tempAvatarUri != null) {
-        AvatarCropDialog(
-            imageUri = tempAvatarUri!!,
-            onDismiss = { showAvatarCropper = false },
-            onCropConfirm = { bitmap ->
-                showAvatarCropper = false
-                scope.launch {
-                    isUploadingAvatar = true
-                    val url = PhotoManager.uploadAvatar(bitmap)
-                    if (url != null) {
-                        MockData.updateUserAvatar(url)
-                        snackbarHostState.showSnackbar("頭像更新成功")
-                    } else {
-                        Toast.makeText(context, "上傳失敗", Toast.LENGTH_SHORT).show()
-                    }
-                    isUploadingAvatar = false
-                }
-            }
-        )
-    }
 
 
     // ==== 主畫面 ====
