@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">gemini_travel</string>
+    <string name="app_name">AI_Travel</string>
     <string name="default_web_client_id">739791042998-cd03civ9h6i8uf11makbeq52l3eb4nf1.apps.googleusercontent.com</string>
     <string name="facebook_app_id">1986886255498637</string>
     <string name="fb_login_protocol_scheme">680db8ca2f435143a41374eba5c59e40</string>

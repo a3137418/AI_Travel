@@ -207,7 +207,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "Gemini Travel",
+                text = "AI_Travel",
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
@@ -415,10 +415,10 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                         enabled = !isLoading
                     ) {
                         Icon(
-                            Icons.Default.Android, // 可換成自訂 Google Icon
-                            contentDescription = null,
+                            painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_google_logo),
+                            contentDescription = "Google Login",
                             tint = Color.Unspecified,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
@@ -463,10 +463,10 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                         enabled = !isLoading
                     ) {
                         Icon(
-                            Icons.Default.Share,  // 可換成 Facebook Icon
-                            contentDescription = null,
-                            tint = Color(0xFF1877F2),
-                            modifier = Modifier.size(20.dp)
+                            painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_facebook_logo),
+                            contentDescription = "Facebook Login",
+                            tint = Color.Unspecified,
+                            modifier = Modifier.size(24.dp)
                         )
                         Spacer(Modifier.width(12.dp))
                         Text(
