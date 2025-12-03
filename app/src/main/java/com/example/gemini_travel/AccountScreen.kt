@@ -508,7 +508,9 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     var tempAvatarUri by remember { mutableStateOf<Uri?>(null) }
     var isUploadingAvatar by remember { mutableStateOf(false) }
 
-    val currencyList = remember(MockData.exchangeRates.value) { MockData.exchangeRates.value.keys.toList().sorted() }
+    val currencyList = remember(MockData.exchangeRates.value) {
+        MockData.exchangeRates.value.keys.toList().sorted()
+    }
     val quickCurrencyList = remember { MockData.favoriteCurrencies.toList() }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -521,7 +523,10 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             MockData.cleanupOrphanedGalleryPhotos()
         }
     }
-    val avatarPickerLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
+
+    val avatarPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
         if (uri != null) {
             tempAvatarUri = uri
             showAvatarOptions = false
@@ -536,7 +541,11 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         newCurrency = userProfile.defaultCurrency
     }
 
-    if (showGallery) PhotoGalleryDialog(onDismiss = { showGallery = false })
+    // ==== Dialog 區 ====
+    if (showGallery) {
+        PhotoGalleryDialog(onDismiss = { showGallery = false })
+    }
+
     if (showAvatarOptions) {
         AlertDialog(
             onDismissRequest = { showAvatarOptions = false },
@@ -550,8 +559,16 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                     )
                     if (!userProfile.avatarUrl.isNullOrBlank()) {
                         ListItem(
-                            headlineContent = { Text("移除目前頭像", color = Color.Red) },
-                            leadingContent = { Icon(Icons.Default.Delete, null, tint = Color.Red) },
+                            headlineContent = {
+                                Text("移除目前頭像", color = Color.Red)
+                            },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    null,
+                                    tint = Color.Red
+                                )
+                            },
                             modifier = Modifier.clickable {
                                 MockData.updateUserAvatar(null)
                                 showAvatarOptions = false
@@ -560,7 +577,11 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showAvatarOptions = false }) { Text("取消") } }
+            confirmButton = {
+                TextButton(onClick = { showAvatarOptions = false }) {
+                    Text("取消")
+                }
+            }
         )
     }
 
@@ -591,32 +612,72 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             title = { Text("選擇 AI 模型") },
             text = {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "Gemini" }.padding(8.dp)) {
-                        RadioButton(selected = selectedModel == "Gemini", onClick = { selectedModel = "Gemini" })
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedModel = "Gemini" }
+                            .padding(8.dp)
+                    ) {
+                        RadioButton(
+                            selected = selectedModel == "Gemini",
+                            onClick = { selectedModel = "Gemini" }
+                        )
                         Text("Google Gemini 1.5 Flash (快速/免費)")
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { selectedModel = "GPT-4o" }.padding(8.dp)) {
-                        RadioButton(selected = selectedModel == "GPT-4o", onClick = { selectedModel = "GPT-4o" })
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedModel = "GPT-4o" }
+                            .padding(8.dp)
+                    ) {
+                        RadioButton(
+                            selected = selectedModel == "GPT-4o",
+                            onClick = { selectedModel = "GPT-4o" }
+                        )
                         Text("OpenAI GPT-4o (需付費 Key)")
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showAiModelDialog = false }) { Text("確定") } }
+            confirmButton = {
+                TextButton(onClick = { showAiModelDialog = false }) {
+                    Text("確定")
+                }
+            }
         )
     }
 
+    // ==== 主畫面 ====
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = Color(0xFFF8F9FA)
+        containerColor = JapaneseColor.Background
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
-            // 頂部背景
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = padding.calculateBottomPadding())
+        ) {
+            // 頂部漸層背景
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
-                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-                    .background(Brush.verticalGradient(colors = listOf(JapaneseColor.Primary, Color(0xFF3F51B5))))
+                    .clip(
+                        RoundedCornerShape(
+                            bottomStart = 32.dp,
+                            bottomEnd = 32.dp
+                        )
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                JapaneseColor.Primary,
+                                JapaneseColor.Primary.copy(alpha = 0.9f),
+                                JapaneseColor.PrimaryLight
+                            )
+                        )
+                    )
             )
 
             Column(
@@ -625,58 +686,275 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("個人中心", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 48.dp))
+                Spacer(Modifier.height(32.dp))
 
-                Spacer(Modifier.height(20.dp))
-
-                // 頭像區塊
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Surface(
-                        modifier = Modifier.size(110.dp).clickable { showAvatarOptions = true },
-                        shape = CircleShape, color = Color.White, shadowElevation = 8.dp,
-                        border = androidx.compose.foundation.BorderStroke(4.dp, Color.White.copy(alpha = 0.2f))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (isUploadingAvatar) {
-                                CircularProgressIndicator(color = JapaneseColor.Primary)
-                            } else if (!userProfile.avatarUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current).data(userProfile.avatarUrl).crossfade(true).build(),
-                                    contentDescription = "Avatar", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(Icons.Filled.Person, null, modifier = Modifier.size(64.dp), tint = JapaneseColor.Primary)
-                            }
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier.offset(x = 4.dp, y = 4.dp).size(36.dp),
-                        shape = CircleShape, color = JapaneseColor.Accent, shadowElevation = 4.dp,
-                        border = androidx.compose.foundation.BorderStroke(2.dp, Color.White)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Edit, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                // 頂部標題列
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "個人中心",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "管理你的旅人身分與偏好",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                Text(if (newName.isBlank()) "Traveler" else newName, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                Text(if (newEmail.isBlank()) "guest@travelmate.com" else newEmail, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+                Spacer(Modifier.height(16.dp))
 
-                Spacer(Modifier.height(30.dp))
+                // ===== 頭像 ＋ 基本資訊大卡 =====
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    // 背後的主卡片
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 46.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color.White.copy(alpha = 0.96f)
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(
+                                top = 56.dp,
+                                start = 20.dp,
+                                end = 20.dp,
+                                bottom = 20.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            // 名稱 + Email
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (newName.isBlank()) "Traveler" else newName,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = JapaneseColor.TextPrimary
+                                )
+                                Text(
+                                    text = if (newEmail.isBlank())
+                                        "guest@travelmate.com"
+                                    else
+                                        newEmail,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = JapaneseColor.TextSecondary
+                                )
+                                if (newHomeCity.isNotBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.LocationCity,
+                                            contentDescription = null,
+                                            tint = JapaneseColor.PrimaryLight,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = newHomeCity,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = JapaneseColor.TextSecondary
+                                        )
+                                    }
+                                }
+                            }
 
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    // 數據卡
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
-                        Row(modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            StatItemPremium(tripCount.toString(), "規劃旅程", Icons.Outlined.Map)
-                            VerticalDivider(modifier = Modifier.height(40.dp))
-                            StatItemPremium(totalDays.toString(), "足跡天數", Icons.Outlined.CalendarToday)
+                            // 旅程數／足跡天數
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Text(
+                                        text = "規劃旅程",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = JapaneseColor.TextSecondary
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Map,
+                                            contentDescription = null,
+                                            tint = JapaneseColor.Accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = tripCount.toString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = JapaneseColor.Primary
+                                        )
+                                    }
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.Start
+                                ) {
+                                    Text(
+                                        text = "足跡天數",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = JapaneseColor.TextSecondary
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.CalendarToday,
+                                            contentDescription = null,
+                                            tint = JapaneseColor.Accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = totalDays.toString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = JapaneseColor.Primary
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 小標籤：預設幣別
+                            if (newCurrency.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(JapaneseColor.SurfaceVariant)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.AttachMoney,
+                                                contentDescription = null,
+                                                tint = JapaneseColor.PrimaryLight,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "預設幣別：$newCurrency",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = JapaneseColor.TextSecondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
+                    // 中央圓形頭像（覆蓋在卡片上）
+                    Surface(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .align(Alignment.TopCenter)
+                            .clickable { showAvatarOptions = true },
+                        shape = CircleShape,
+                        color = Color.White,
+                        shadowElevation = 10.dp,
+                        border = BorderStroke(4.dp, Color.White.copy(alpha = 0.4f))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            when {
+                                isUploadingAvatar -> {
+                                    CircularProgressIndicator(color = JapaneseColor.Primary)
+                                }
+
+                                !userProfile.avatarUrl.isNullOrBlank() -> {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(LocalContext.current)
+                                            .data(userProfile.avatarUrl)
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = "Avatar",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                else -> {
+                                    Icon(
+                                        Icons.Filled.Person,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(52.dp),
+                                        tint = JapaneseColor.Primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 右下角「編輯」浮動小圓
+                    Surface(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .align(Alignment.TopCenter)
+                            .offset(x = 42.dp, y = 66.dp),
+                        shape = CircleShape,
+                        color = JapaneseColor.Accent,
+                        shadowElevation = 4.dp,
+                        border = BorderStroke(2.dp, Color.White)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                // ===== 其他設定區塊 =====
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+
                     // 相簿
                     SectionTitle("我的收藏")
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    ) {
                         Column {
                             PremiumMenuItem(
                                 icon = Icons.Outlined.PhotoLibrary,
@@ -691,43 +969,145 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
                     // 帳戶資訊
                     SectionTitle("帳戶資訊")
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-                        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            PremiumTextField(newName, { newName = it }, "暱稱", Icons.Outlined.Badge)
-                            PremiumTextField(newHomeCity, { newHomeCity = it }, "常用城市", Icons.Outlined.LocationCity)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            PremiumTextField(
+                                value = newName,
+                                onValueChange = { newName = it },
+                                label = "暱稱",
+                                icon = Icons.Outlined.Badge
+                            )
+                            PremiumTextField(
+                                value = newHomeCity,
+                                onValueChange = { newHomeCity = it },
+                                label = "常用城市",
+                                icon = Icons.Outlined.LocationCity
+                            )
+
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(modifier = Modifier.size(40.dp).background(Color(0xFFFFF8E1), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AttachMoney, null, tint = Color(0xFFFFA000)) }
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .background(
+                                            Color(0xFFFFF8E1),
+                                            RoundedCornerShape(10.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.AttachMoney,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFA000)
+                                    )
+                                }
                                 Spacer(Modifier.width(16.dp))
-                                Box(Modifier.weight(1f)) { CurrencySelector("預設幣別", newCurrency, { newCurrency = it }, currencyList, quickCurrencyList.toMutableList()) }
+                                Box(Modifier.weight(1f)) {
+                                    CurrencySelector(
+                                        label = "預設幣別",
+                                        selectedCurrency = newCurrency,
+                                        onCurrencySelected = { newCurrency = it },
+                                        allCurrencies = currencyList,
+                                        quickCurrencies = quickCurrencyList.toMutableList()
+                                    )
+                                }
                             }
-                            Button(onClick = { MockData.updateUser(newName, newEmail, newHomeCity, newCurrency); scope.launch { snackbarHostState.showSnackbar("設定已儲存") } }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) { Text("儲存變更", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+
+                            Button(
+                                onClick = {
+                                    MockData.updateUser(
+                                        newName,
+                                        newEmail,
+                                        newHomeCity,
+                                        newCurrency
+                                    )
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("設定已儲存")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = JapaneseColor.Primary
+                                )
+                            ) {
+                                Text(
+                                    text = "儲存變更",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
 
                     // 一般設定
                     SectionTitle("一般設定")
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    ) {
                         Column {
-                            PremiumMenuItem(Icons.Outlined.SmartToy, "AI 模型設定", selectedModel, Color(0xFFE0F2F1), Color(0xFF009688), onClick = { showAiModelDialog = true })
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = Color(0xFFF5F5F5))
-                            PremiumMenuItem(Icons.Outlined.Notifications, "通知設定", "開啟", Color(0xFFE3F2FD), Color(0xFF2196F3))
-                            PremiumMenuItem(Icons.Outlined.Translate, "語言", "繁體中文", Color(0xFFF3E5F5), Color(0xFF9C27B0))
+                            PremiumMenuItem(
+                                icon = Icons.Outlined.SmartToy,
+                                title = "AI 模型設定",
+                                value = selectedModel,
+                                iconBg = Color(0xFFE0F2F1),
+                                iconTint = Color(0xFF009688),
+                                onClick = { showAiModelDialog = true }
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                                color = Color(0xFFF5F5F5)
+                            )
+                            PremiumMenuItem(
+                                icon = Icons.Outlined.Notifications,
+                                title = "通知設定",
+                                value = "開啟",
+                                iconBg = Color(0xFFE3F2FD),
+                                iconTint = Color(0xFF2196F3)
+                            )
+                            PremiumMenuItem(
+                                icon = Icons.Outlined.Translate,
+                                title = "語言",
+                                value = "繁體中文",
+                                iconBg = Color(0xFFF3E5F5),
+                                iconTint = Color(0xFF9C27B0)
+                            )
                         }
                     }
 
-                    // ✅ 獨立的登出按鈕 (移出卡片，單獨放置於最下方)
+                    // 登出按鈕
+                    Spacer(Modifier.height(4.dp))
                     Button(
                         onClick = onLogout,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFEBEE), contentColor = Color(0xFFD32F2F)),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFCDD2))
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFFEBEE),
+                            contentColor = Color(0xFFD32F2F)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFFFFCDD2))
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.Logout, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("登出帳號", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "登出帳號",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
                     Spacer(Modifier.height(40.dp))
@@ -735,8 +1115,8 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             }
         }
     }
-
 }
+
 // ✅ 頭像裁切 Dialog (簡易版：移動+縮放)
 @Composable
 fun AvatarCropDialog(
