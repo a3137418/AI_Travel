@@ -143,7 +143,8 @@ fun MainApp() {
                             launchSingleTop = true
                             restoreState = true
                         }
-                    }
+                    },
+                    onChatClick = { navController.navigate("chat") }
                 )
             }
 
@@ -259,7 +260,6 @@ fun MainApp() {
                 val days = backStackEntry.arguments?.getInt("days") ?: 3
                 val budget = backStackEntry.arguments?.getFloat("budget") ?: 0f
                 val extra = backStackEntry.arguments?.getString("extra") ?: ""
-
                 AIPlannerLoadingScreen(
                     destination = dest,
                     onFinished = {
@@ -286,7 +286,6 @@ fun MainApp() {
                 val days = backStackEntry.arguments?.getInt("days") ?: 3
                 val budget = backStackEntry.arguments?.getFloat("budget") ?: 0f
                 val extra = backStackEntry.arguments?.getString("extra") ?: ""
-
                 AIPlannerResultScreen(
                     destination = dest,
                     days = days,
@@ -304,6 +303,11 @@ fun MainApp() {
                     }
                 )
             }
+            // ✅ 新增：聊天室路由
+            composable("chat") {
+                ChatScreen(onBackClick = { navController.popBackStack() })
+            }
+
         }
     }
 }

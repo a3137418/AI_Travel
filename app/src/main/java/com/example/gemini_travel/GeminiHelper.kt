@@ -163,5 +163,34 @@ object GeminiHelper {
             } catch (e: Exception) { "查詢失敗" }
         }
     }
+    // ✅ [新增] 聊天功能 (支援上下文)
+    suspend fun chat(history: List<ChatMessage>, userMessage: String): String {
+        return withContext(Dispatchers.IO) {
+            try {
+                // 將歷史訊息轉換為 Prompt 格式，讓 AI 懂上下文
+                val historyPrompt = history.joinToString("\n") { msg ->
+                    if (msg.fromUser) "User: ${msg.content}" else "AI: ${msg.content}"
+                }
+
+                val prompt = """
+                    你是一位專業、熱情且幽默的 AI 旅遊顧問。
+                    請根據以下對話歷史回答使用者的問題。
+                    回答請簡潔有力，並適當使用 Emoji 增加親切感。
+                    
+                    [對話歷史]
+                    $historyPrompt
+                    
+                    User: $userMessage
+                    AI: 
+                """.trimIndent()
+
+                val response = getTextModel().generateContent(prompt)
+                response.text?.trim() ?: "抱歉，我現在無法思考，請稍後再試。"
+            } catch (e: Exception) {
+                Log.e("Gemini", "Chat Error: ${e.message}")
+                "連線錯誤，請檢查網路或 API Key。"
+            }
+        }
+    }
 
 }

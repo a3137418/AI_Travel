@@ -48,4 +48,14 @@ object UnifiedAIHelper {
             GeminiHelper.queryTransportation(origin, destination, date)
         }
     }
+    // ✅ [新增] 統一聊天介面
+    suspend fun chat(history: List<ChatMessage>, userMessage: String): String {
+        return if (MockData.selectedAIModel.value == "GPT-4o") {
+            // OpenAI 部分若還沒實作 chat 歷史，暫時用單次問答，或您之後可補上
+            // 這裡先簡單回傳 (若您有保留 OpenAIHelper，請比照 GeminiHelper 實作)
+            "OpenAI 聊天功能尚未實作歷史紀錄，請先使用 Gemini。"
+        } else {
+            GeminiHelper.chat(history, userMessage)
+        }
+    }
 }

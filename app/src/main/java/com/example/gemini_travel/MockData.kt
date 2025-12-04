@@ -12,6 +12,7 @@ import com.google.firebase.firestore.ktx.firestore
 import com.google.firebase.ktx.Firebase
 import java.util.UUID
 import com.google.firebase.auth.FacebookAuthProvider
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,6 +39,9 @@ object MockData {
     val expenses = mutableStateListOf<Expense>()
     val tripEvents = mutableStateListOf<TripEvent>()
     val packingList = mutableStateListOf<PackingItem>()
+    // ✅ [新增] 聊天記錄列表
+    val chatMessages = mutableStateListOf<ChatMessage>()
+
     // ✅ 相簿：整合了行程、活動、以及手動上傳的照片
     val allUserPhotos = mutableStateListOf<PhotoItem>()
 
@@ -119,7 +123,8 @@ object MockData {
         eventListener?.remove()
         packingListener?.remove()
         profileListener?.remove()
-
+        // ✅ 清空聊天記錄
+        chatMessages.clear()
         listeners.forEach { it.remove() }
         listeners.clear()
         userId = ""
@@ -139,23 +144,43 @@ object MockData {
             trips.clear(); trips.addAll(list)
             refreshPhotoGallery()
         })
-
-        // 2. Events (更新時同步刷新相簿)
+        // 2. Expenses
+        listeners.add(userRef.collection("expenses").addSnapshotListener { s, _ ->
+            val list = s?.toObjects(Expense::class.java) ?: emptyList()
+            expenses.clear(); expenses.addAll(list)
+        })
+        // 3. Tickets
+        listeners.add(userRef.collection("tickets").addSnapshotListener { s, _ ->
+            val list = s?.toObjects(Ticket::class.java) ?: emptyList()
+            tickets.clear(); tickets.addAll(list)
+        })
+        // 4. Events
         listeners.add(userRef.collection("events").addSnapshotListener { s, _ ->
             val list = s?.toObjects(TripEvent::class.java) ?: emptyList()
-            tripEvents.clear()
-            tripEvents.addAll(list)
-            tripEvents.sortBy { it.time }
+            tripEvents.clear(); tripEvents.addAll(list); tripEvents.sortBy { it.time }
             refreshPhotoGallery()
         })
 
-        // 3. Gallery (手動上傳的照片)
+        // 5. Packing
+        listeners.add(userRef.collection("packing").addSnapshotListener { s, _ ->
+            val list = s?.toObjects(PackingItem::class.java) ?: emptyList()
+            packingList.clear()
+            if (list.isEmpty() && packingList.isEmpty()) initDefaultPackingList() else packingList.addAll(list)
+        })
+        // 6. Gallery
         listeners.add(userRef.collection("gallery").addSnapshotListener { s, _ ->
-            // 這裡我們不直接存在 UI List，而是透過 refreshPhotoGallery 統一整合
             refreshPhotoGallery()
         })
-
-        // 4. Profile (修改：加強同步邏輯)
+        // ✅ 7. Chat History (聊天記錄監聽)
+        listeners.add(userRef.collection("chat_history")
+            .orderBy("timestamp", Query.Direction.ASCENDING) // 依照時間排序
+            .addSnapshotListener { s, _ ->
+                val list = s?.toObjects(ChatMessage::class.java) ?: emptyList()
+                chatMessages.clear()
+                chatMessages.addAll(list)
+            }
+        )
+        // 8. Profile (修改：加強同步邏輯)
         listeners.add(userRef.collection("profile").document("me").addSnapshotListener { s, _ ->
             if (s != null && s.exists()) {
                 val profile = s.toObject(UserProfile::class.java) ?: UserProfile()
@@ -193,7 +218,86 @@ object MockData {
             }
         })
     }
+    // ✅ [新增] 專門儲存「使用者」的訊息 (強制 isUser = true)
+    fun saveUserMessage(content: String) {
+        val message = ChatMessage(
+            id = UUID.randomUUID().toString(),
+            content = content,
+            fromUser = true,  // ⬅ 使用者
+            timestamp = System.currentTimeMillis()
+        )
+        saveChatMessageToFirestore(message)
+    }
 
+    fun saveAiMessage(content: String) {
+        val message = ChatMessage(
+            id = UUID.randomUUID().toString(),
+            content = content,
+            fromUser = false, // ⬅ AI
+            timestamp = System.currentTimeMillis()
+        )
+        saveChatMessageToFirestore(message)
+    }
+
+    // 私有底層實作
+    private fun saveChatMessageToFirestore(message: ChatMessage) {
+        if (userId.isEmpty() || message.id.isBlank()) {
+            Log.e(TAG, "❌ 無法儲存訊息：狀態異常")
+            return
+        }
+        db.collection("users").document(userId)
+            .collection("chat_history")
+            .document(message.id)
+            .set(message)
+            .addOnFailureListener { e -> Log.e(TAG, "❌ 訊息儲存失敗: ${e.message}") }
+    }
+    // ✅ [新增] 儲存聊天訊息到 Firebase
+    fun addChatMessage(message: ChatMessage) {
+        if (userId.isEmpty()) {
+            Log.e(TAG, "❌ 無法儲存訊息：用戶未登入")
+            return
+        }
+
+        if (message.id.isBlank()) {
+            Log.e(TAG, "❌ 無法儲存訊息：訊息 ID 為空")
+            return
+        }
+
+        try {
+            db.collection("users")
+                .document(userId)
+                .collection("chat_history")
+                .document(message.id)  // ✅ 確保這是有效的文檔 ID
+                .set(message)
+                .addOnSuccessListener {
+                    Log.d(TAG, "✅ 訊息已儲存: ${message.id}")
+                }
+                .addOnFailureListener { e ->
+                    Log.e(TAG, "❌ 訊息儲存失敗: ${e.message}")
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ 儲存訊息時發生錯誤: ${e.message}", e)
+        }
+    }
+
+    // ✅ [新增] 清除聊天記錄
+    fun clearChatHistory() {
+        if (userId.isEmpty()) return
+
+        val chatRef = db.collection("users")
+            .document(userId)
+            .collection("chat_history")
+
+        chatRef.get().addOnSuccessListener { snapshot ->
+            val batch = db.batch()
+            snapshot.documents.forEach { doc ->
+                batch.delete(doc.reference)
+            }
+            batch.commit().addOnSuccessListener {
+                Log.d(TAG, "✅ 聊天記錄已清除")
+            }
+        }
+    }
     /**
      * ✅ 問題2修復：活動照片不應出現在"手動相簿"中
      * 只在相簿中顯示手動上傳的照片，活動照片另外管理

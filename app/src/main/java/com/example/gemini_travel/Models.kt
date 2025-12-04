@@ -157,3 +157,12 @@ data class AIEvent(
     val description: String,
     val type: String
 )
+
+// ✅ 修正：確保所有屬性都有預設值，以產生無參數建構子
+data class ChatMessage(
+    val id: String = UUID.randomUUID().toString(),
+    val content: String = "",
+    val fromUser: Boolean = false,   // ⬅ 改這裡
+    val timestamp: Long = System.currentTimeMillis()
+)
+

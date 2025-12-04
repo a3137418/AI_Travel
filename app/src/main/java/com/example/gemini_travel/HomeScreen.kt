@@ -34,7 +34,8 @@ fun HomeScreen(
     onTranslateClick: () -> Unit,
     onRecommendationClick: (String) -> Unit,
     onNavToTrips: () -> Unit,
-    onNavToTickets: () -> Unit
+    onNavToTickets: () -> Unit,
+    onChatClick: () -> Unit // ✅ 新增
 ) {
     val today = Date()
     val upcomingTrip = remember(MockData.trips.size) {
@@ -114,7 +115,8 @@ fun HomeScreen(
                 onTranslate = onTranslateClick,
                 onCurrency = { showCurrencyDialog = true },
                 onPacking = { showPackingDialog = true },
-                onRecommend = { type -> onRecommendationClick(type) } // 修改 callback 以支援不同類型
+                onRecommend = { type -> onRecommendationClick(type) }, // 修改 callback 以支援不同類型
+                onChat = onChatClick
             )
         }
 
@@ -136,10 +138,12 @@ fun QuickActionsGrid(
     onTranslate: () -> Unit,
     onCurrency: () -> Unit,
     onPacking: () -> Unit,
-    onRecommend: (String) -> Unit // 修改參數，接受類型字串
+    onRecommend: (String) -> Unit,// 修改參數，接受類型字串
+    onChat: () -> Unit
 ) {
     // 定義 6 個功能按鈕
     val actions = listOf(
+        QuickActionData("AI 顧問", "有問必答", Icons.Filled.SmartToy, Color(0xFFE0F7FA), Color(0xFFB2EBF2), onChat),
         QuickActionData("AI翻譯助手", "即時溝通", Icons.Filled.Translate, Color(0xFFEFF4FF), Color(0xFFD3DAFF), onTranslate),
         QuickActionData("幣值換算", "即時匯率", Icons.Filled.CurrencyExchange, Color(0xFFFFF0E6), Color(0xFFFBD4B4), onCurrency),
         QuickActionData("打包清單", "出發檢查", Icons.Filled.Checklist, Color(0xFFEFF7F2), Color(0xFFD2E9DC), onPacking),
