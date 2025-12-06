@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -383,7 +384,12 @@ fun AddTicketDialog(
     var selectedCurrency by remember { mutableStateOf(initialTicket?.currency ?: "TWD") }
 
     var expanded by remember { mutableStateOf(false) }
-    var selectedTrip by remember { mutableStateOf(MockData.trips.find { it.id == initialTicket?.tripId } ?: MockData.trips.firstOrNull()) }
+    var selectedTrip by remember {
+        mutableStateOf(
+            MockData.trips.find { it.id == initialTicket?.tripId }
+                ?: MockData.trips.firstOrNull()
+        )
+    }
     val context = LocalContext.current
     val calendar = Calendar.getInstance()
 
@@ -414,20 +420,57 @@ fun AddTicketDialog(
     val allCurrencies = MockData.exchangeRates.value.keys.toList().sorted()
 
     AlertDialog(
-        // ... (內容保持不變) ...
         onDismissRequest = onDismiss,
-        title = { Text(if(initialTicket == null) "新增票券" else "編輯票券", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
+        title = {
+            Text(
+                if (initialTicket == null) "新增票券" else "編輯票券",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = JapaneseColor.Primary
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // ... (內容保持不變)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // ✅ 檢查是否有行程
+                if (MockData.trips.isEmpty()) {
+                    Surface(
+                        color = Color(0xFFFFF3E0),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "⚠️ 請先建立行程再新增票券",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFE65100),
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
                 // Type Chips
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TicketType.entries.forEach { type ->
                         FilterChip(
                             selected = selectedType == type,
                             onClick = { selectedType = type },
-                            label = { Text(when(type){ TicketType.FLIGHT->"飛機"; TicketType.TRAIN->"火車"; else->"巴士"}) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = JapaneseColor.Accent.copy(alpha = 0.2f), selectedLabelColor = JapaneseColor.Accent)
+                            label = {
+                                Text(
+                                    when (type) {
+                                        TicketType.FLIGHT -> "飛機"
+                                        TicketType.TRAIN -> "火車"
+                                        else -> "巴士"
+                                    }
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = JapaneseColor.Accent.copy(alpha = 0.2f),
+                                selectedLabelColor = JapaneseColor.Accent
+                            )
                         )
                     }
                 }
@@ -435,48 +478,93 @@ fun AddTicketDialog(
                 // 路線 / 班次
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = route, onValueChange = { route = it },
+                        value = route,
+                        onValueChange = { route = it },
                         label = { Text("路線 (TPE→NRT)") },
-                        singleLine = true, modifier = Modifier.weight(1f)
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
-                        value = provider, onValueChange = { provider = it },
+                        value = provider,
+                        onValueChange = { provider = it },
                         label = { Text("班次 (JX800)") },
-                        singleLine = true, modifier = Modifier.weight(1f)
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
                 // 日期時間欄位
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        value = dateStr, onValueChange = {}, label = { Text("日期時間") }, readOnly = true, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        value = dateStr,
+                        onValueChange = {},
+                        label = { Text("日期時間") },
+                        readOnly = true,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                         trailingIcon = { Icon(Icons.Outlined.CalendarToday, null) }
                     )
-                    Box(modifier = Modifier.matchParentSize().clickable { showDateTimePicker() })
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { showDateTimePicker() }
+                    )
                 }
 
                 // 價格與幣別
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
-                        value = priceStr, onValueChange = { if (it.all { c -> c.isDigit() || c == '.' }) priceStr = it },
+                        value = priceStr,
+                        onValueChange = { if (it.all { c -> c.isDigit() || c == '.' }) priceStr = it },
                         label = { Text("價格") },
                         modifier = Modifier.weight(1f),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
-                    Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(0.8f)) {
-                        CurrencySelector("幣別", selectedCurrency, { selectedCurrency = it }, allCurrencies = allCurrencies, quickCurrencies = MockData.favoriteCurrencies)
+                        CurrencySelector(
+                            "幣別",
+                            selectedCurrency,
+                            { selectedCurrency = it },
+                            allCurrencies = allCurrencies,
+                            quickCurrencies = MockData.favoriteCurrencies
+                        )
                     }
                 }
 
                 // 行程選擇
-                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = !expanded },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     OutlinedTextField(
-                        value = selectedTrip?.name ?: "選擇關聯行程", onValueChange = {}, readOnly = true, label = { Text("關聯行程") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, modifier = Modifier.menuAnchor().fillMaxWidth()
+                        value = selectedTrip?.name ?: "選擇關聯行程",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("關聯行程") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth(),
+                        enabled = MockData.trips.isNotEmpty() // ✅ 沒有行程時禁用
                     )
-                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(Color.White)) {
-                        MockData.trips.forEach { trip -> DropdownMenuItem(text = { Text(trip.name) }, onClick = { selectedTrip = trip; expanded = false }) }
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier.background(Color.White)
+                    ) {
+                        MockData.trips.forEach { trip ->
+                            DropdownMenuItem(
+                                text = { Text(trip.name) },
+                                onClick = {
+                                    selectedTrip = trip
+                                    expanded = false
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -485,14 +573,42 @@ fun AddTicketDialog(
             Button(
                 onClick = {
                     val price = priceStr.toDoubleOrNull() ?: 0.0
-                    if (route.isNotEmpty() && provider.isNotEmpty() && selectedTrip != null) {
-                        onConfirm(selectedType, route, dateStr, provider, selectedTrip!!.id, price, selectedCurrency)
+
+                    // ✅ 增強驗證邏輯
+                    when {
+                        route.isEmpty() -> {
+                            Toast.makeText(context, "請輸入路線", Toast.LENGTH_SHORT).show()
+                        }
+                        provider.isEmpty() -> {
+                            Toast.makeText(context, "請輸入班次", Toast.LENGTH_SHORT).show()
+                        }
+                        selectedTrip == null -> {
+                            Toast.makeText(context, "請選擇關聯行程", Toast.LENGTH_SHORT).show()
+                        }
+                        else -> {
+                            onConfirm(
+                                selectedType,
+                                route,
+                                dateStr,
+                                provider,
+                                selectedTrip!!.id,
+                                price,
+                                selectedCurrency
+                            )
+                        }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
-            ) { Text("儲存") }
+                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary),
+                enabled = MockData.trips.isNotEmpty() // ✅ 沒有行程時禁用
+            ) {
+                Text("儲存")
+            }
         },
-        dismissButton = { TextButton(onDismiss) { Text("取消", color = Color.Gray) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = Color.Gray)
+            }
+        },
         containerColor = Color.White,
         shape = RoundedCornerShape(20.dp)
     )
