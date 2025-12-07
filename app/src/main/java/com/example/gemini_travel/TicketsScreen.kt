@@ -45,18 +45,27 @@ import java.text.NumberFormat
 @Composable
 fun TicketsScreen() {
     var filterState by remember { mutableStateOf("upcoming") }
+    val context = LocalContext.current
 
-    // 控制新增/編輯 Dialog
+    // 控制 Dialog
     var showEditDialog by remember { mutableStateOf(false) }
-    var editingTicket by remember { mutableStateOf<Ticket?>(null) } // 如果是 null 代表新增，有值代表編輯
-
-    // 交通查詢 Dialog 狀態
+    var editingTicket by remember { mutableStateOf<Ticket?>(null) }
     var showTransportSearchDialog by remember { mutableStateOf(false) }
-
-    // 航班資訊查詢 Dialog 狀態 (儲存班次代號，如 "CI108")
     var flightQueryNumber by remember { mutableStateOf<String?>(null) }
 
-    // 處理新增/編輯
+    // 使用 derivedStateOf 確保列表即時更新
+    val allTickets = MockData.tickets
+    val filteredTickets by remember(allTickets.size, filterState, allTickets) {
+        derivedStateOf {
+            if (filterState == "upcoming") {
+                allTickets.filter { !it.isExpired }
+            } else {
+                allTickets
+            }
+        }
+    }
+
+    // 處理新增/編輯回調
     if (showEditDialog) {
         AddTicketDialog(
             initialTicket = editingTicket,
@@ -64,8 +73,7 @@ fun TicketsScreen() {
                 showEditDialog = false
                 editingTicket = null
             },
-            onConfirm = { type, route, date, provider, tripId, price, currency -> // ✅ 接收價格與幣別
-                // 1. 準備 Ticket 資料
+            onConfirm = { type, route, date, provider, tripId, price, currency ->
                 val newTicket = Ticket(
                     id = editingTicket?.id ?: UUID.randomUUID().toString(),
                     tripId = tripId,
@@ -79,27 +87,23 @@ fun TicketsScreen() {
                     currency = currency
                 )
 
-                // 2. 準備 Expense 資料 (與 Ticket 費用一致)
-                // 由於 Firestore 裡 Expense model 需要 date:String 格式
-                val expenseDate = date.substringBefore(" ") // 假設格式為 YYYY/MM/DD HH:mm
+                val expenseDate = date.substringBefore(" ")
                 val newExpense = Expense(
-                    id = "TICKET-${newTicket.id}", // 使用唯一 ID 方便日後追蹤是票券花費
+                    id = "TICKET-${newTicket.id}",
                     tripId = tripId,
                     title = "[${type.name}] $provider $route 費用",
                     amount = price,
                     currency = currency,
-                    category = "交通", // 統一歸類為交通
+                    category = "交通",
                     date = expenseDate
                 )
 
                 if (editingTicket == null) {
-                    // 新增模式
                     MockData.addTicket(newTicket)
-                    MockData.addExpense(newExpense) // ✅ 新增 Expense 紀錄
+                    MockData.addExpense(newExpense)
                 } else {
-                    // 編輯模式 (更新 Ticket, 並更新對應的 Expense)
                     MockData.updateTicket(newTicket)
-                    MockData.addExpense(newExpense) // ✅ 使用 setDoc (addExpense) 來更新 Expense 紀錄 (ID 相同則覆蓋)
+                    MockData.addExpense(newExpense)
                 }
 
                 showEditDialog = false
@@ -108,12 +112,10 @@ fun TicketsScreen() {
         )
     }
 
-    // 交通查詢 Dialog (點擊上方卡片)
     if (showTransportSearchDialog) {
         TransportSearchDialog(onDismiss = { showTransportSearchDialog = false })
     }
 
-    // 航班資訊查詢 Dialog (點擊班次文字)
     if (flightQueryNumber != null) {
         TicketInfoDialog(
             onDismiss = { flightQueryNumber = null },
@@ -144,43 +146,49 @@ fun TicketsScreen() {
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // 列表
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 80.dp)
             ) {
-                // 交通查詢入口卡片
                 item {
                     TransportSearchEntryCard(onClick = { showTransportSearchDialog = true })
                 }
 
-                val filtered = if(filterState == "upcoming") MockData.tickets.filter { !it.isExpired } else MockData.tickets
-
-                items(filtered) { ticket ->
-                    TicketItem(
-                        ticket = ticket,
-                        onClick = {
-                            // 點擊卡片 -> 進入編輯模式
-                            editingTicket = ticket
-                            showEditDialog = true
-                        },
-                        onQueryFlight = { flightNum ->
-                            // 點擊班次 -> 查詢航班
-                            flightQueryNumber = flightNum
-                        },
-                        onDelete = {
-                            // 點擊刪除，並同時刪除對應的 Expense 紀錄
-                            MockData.tickets.remove(ticket)
-                            MockData.deleteExpense("TICKET-${ticket.id}") // ✅ 刪除 Expense 紀錄
+                if (filteredTickets.isEmpty()) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            Text("尚無票券資料", color = Color.Gray)
                         }
-                    )
+                    }
+                } else {
+                    items(filteredTickets) { ticket ->
+                        TicketItem(
+                            ticket = ticket,
+                            onClick = {
+                                editingTicket = ticket
+                                showEditDialog = true
+                            },
+                            onQueryFlight = { flightNum -> flightQueryNumber = flightNum },
+                            onDelete = {
+                                MockData.tickets.remove(ticket)
+                                MockData.deleteTicket(ticket.id)
+                            }
+                        )
+                    }
                 }
             }
         }
 
         FloatingActionButton(
             onClick = {
-                editingTicket = null // 確保是新增模式
-                showEditDialog = true
+                // ✅ 防呆檢查：如果沒有行程，禁止新增票券
+                if (MockData.trips.isEmpty()) {
+                    Toast.makeText(context, "請先到「行程」分頁建立至少一個旅程！", Toast.LENGTH_LONG).show()
+                } else {
+                    editingTicket = null
+                    showEditDialog = true
+                }
             },
             containerColor = JapaneseColor.Accent,
             contentColor = Color.White,

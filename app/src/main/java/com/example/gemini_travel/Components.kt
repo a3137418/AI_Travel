@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
@@ -42,6 +43,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import java.text.NumberFormat
@@ -105,112 +108,304 @@ fun QuickActionItem(icon: ImageVector, label: String, onClick: () -> Unit) {
     }
 }
 
-// --- 強化版 CurrencySelector ---
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+// --- 強化版 CurrencySelector (支援長按設為常用) ---
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CurrencySelector(
     label: String,
     selectedCurrency: String,
     onCurrencySelected: (String) -> Unit,
     allCurrencies: List<String>,
-    quickCurrencies: MutableList<String> = MockData.favoriteCurrencies
+    quickCurrencies: MutableList<String>
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var searchText by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val filteredCurrencies = if (searchText.isEmpty()) allCurrencies else allCurrencies.filter { it.contains(searchText, ignoreCase = true) }
+    // ✅ 根據搜尋過濾幣別
+    val filteredCurrencies = remember(searchQuery, allCurrencies) {
+        if (searchQuery.isBlank()) {
+            allCurrencies
+        } else {
+            allCurrencies.filter { currency ->
+                currency.contains(searchQuery, ignoreCase = true)
+            }
+        }
+    }
 
-    Column {
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = !expanded },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Dropdown TextField
-            OutlinedTextField(
-                value = if (!expanded && searchText.isEmpty()) selectedCurrency else searchText,
-                onValueChange = {
-                    searchText = it;
-                    expanded = true
-                },
-                label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier.menuAnchor().fillMaxWidth(),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = JapaneseColor.Primary,
-                    unfocusedBorderColor = JapaneseColor.Divider,
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White
+    // ✅ 使用 Box + clickable 來觸發 Dialog
+    Box {
+        OutlinedTextField(
+            value = selectedCurrency,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = {
+                Icon(
+                    if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                    contentDescription = null
                 )
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = JapaneseColor.Primary,
+                unfocusedBorderColor = Color.LightGray
             )
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false; searchText = "" },
-                modifier = Modifier.background(Color.White).heightIn(max = 200.dp)
+        )
+
+        // ✅ 透明的可點擊層
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { expanded = true }
+        )
+    }
+
+    // ✅ Dialog
+    if (expanded) {
+        Dialog(
+            onDismissRequest = {
+                expanded = false
+                searchQuery = ""
+            },
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+                usePlatformDefaultWidth = false
+            )
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.9f)
+                    .heightIn(max = 600.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = Color.White,
+                tonalElevation = 8.dp
             ) {
-                filteredCurrencies.forEach { currency ->
-                    val isFavorite = quickCurrencies.contains(currency)
-                    DropdownMenuItem(
-                        text = {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(currency, style = MaterialTheme.typography.bodyMedium)
-                                IconButton(
-                                    onClick = { if (isFavorite) quickCurrencies.remove(currency) else quickCurrencies.add(currency) },
-                                    modifier = Modifier.size(20.dp)
-                                ) {
-                                    Icon(
-                                        if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                        null,
-                                        tint = if (isFavorite) JapaneseColor.Accent else Color.Gray
-                                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // ✅ 標題欄
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "選擇幣別",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = JapaneseColor.Primary
+                        )
+                        IconButton(
+                            onClick = {
+                                expanded = false
+                                searchQuery = ""
+                            }
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "關閉")
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    // ✅ 搜尋欄位
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("搜尋幣別...") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null)
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "清除")
                                 }
                             }
                         },
-                        onClick = { onCurrencySelected(currency); searchText = ""; expanded = false },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = JapaneseColor.Primary,
+                            unfocusedBorderColor = Color.LightGray
+                        )
                     )
-                }
-                if (filteredCurrencies.isEmpty()) {
-                    DropdownMenuItem(text = { Text("無結果", color = Color.Gray) }, onClick = {})
+
+                    // ✅ 幣別列表
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
+                        contentPadding = PaddingValues(bottom = 8.dp)
+                    ) {
+                        // 常用幣別區塊
+                        if (searchQuery.isBlank() && quickCurrencies.isNotEmpty()) {
+                            item {
+                                Text(
+                                    "常用幣別 (長按移除)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.Gray,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(
+                                        horizontal = 16.dp,
+                                        vertical = 8.dp
+                                    )
+                                )
+                            }
+
+                            items(
+                                items = quickCurrencies,
+                                key = { it }
+                            ) { currency ->
+                                CurrencyItem(
+                                    currency = currency,
+                                    isSelected = currency == selectedCurrency,
+                                    isFavorite = true,
+                                    onClick = {
+                                        onCurrencySelected(currency)
+                                        expanded = false
+                                        searchQuery = ""
+                                    },
+                                    onLongClick = {
+                                        quickCurrencies.remove(currency)
+                                    }
+                                )
+                            }
+
+                            item {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                                Text(
+                                    "所有幣別 (長按加入常用)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.Gray,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(
+                                        horizontal = 16.dp,
+                                        vertical = 8.dp
+                                    )
+                                )
+                            }
+                        }
+
+                        // 所有幣別
+                        if (filteredCurrencies.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(32.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(
+                                            Icons.Default.SearchOff,
+                                            contentDescription = null,
+                                            tint = Color.Gray,
+                                            modifier = Modifier.size(48.dp)
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            "找不到匹配的幣別",
+                                            color = Color.Gray
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            items(
+                                items = filteredCurrencies,
+                                key = { it }
+                            ) { currency ->
+                                val isFavorite = quickCurrencies.contains(currency)
+
+                                CurrencyItem(
+                                    currency = currency,
+                                    isSelected = currency == selectedCurrency,
+                                    isFavorite = isFavorite,
+                                    onClick = {
+                                        onCurrencySelected(currency)
+                                        expanded = false
+                                        searchQuery = ""
+                                    },
+                                    onLongClick = {
+                                        if (isFavorite) {
+                                            quickCurrencies.remove(currency)
+                                        } else {
+                                            if (!quickCurrencies.contains(currency)) {
+                                                quickCurrencies.add(0, currency)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+}
 
-        if (quickCurrencies.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(quickCurrencies) { currency ->
-                    InputChip(
-                        selected = currency == selectedCurrency,
-                        onClick = { onCurrencySelected(currency) },
-                        label = { Text(currency, style = MaterialTheme.typography.labelSmall) },
-                        enabled = true,
-                        colors = InputChipDefaults.inputChipColors(
-                            selectedContainerColor = JapaneseColor.Primary.copy(alpha = 0.1f),
-                            selectedLabelColor = JapaneseColor.Primary
-                        ),
-                        border = InputChipDefaults.inputChipBorder(
-                            borderColor = if (currency == selectedCurrency) JapaneseColor.Primary else Color.LightGray,
-                            borderWidth = 0.5.dp,
-                            enabled = true,
-                            selected = currency == selectedCurrency
-                        ),
-                        trailingIcon = {
-                            Icon(
-                                Icons.Default.Close,
-                                null,
-                                Modifier.size(14.dp).clickable { quickCurrencies.remove(currency) }
-                            )
-                        },
-                        modifier = Modifier.height(32.dp)
-                    )
-                }
-            }
+// ✅ 獨立的幣別項目組件
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CurrencyItem(
+    currency: String,
+    isSelected: Boolean,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .background(
+                if (isSelected)
+                    JapaneseColor.Primary.copy(alpha = 0.1f)
+                else
+                    Color.Transparent
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 星星圖標（常用）
+        if (isFavorite) {
+            Icon(
+                Icons.Default.Star,
+                contentDescription = "常用",
+                tint = Color(0xFFFFA000),
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+
+        // 幣別名稱
+        Text(
+            currency,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (isSelected) JapaneseColor.Primary else Color.Black,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f)
+        )
+
+        // 選中圖標
+        if (isSelected) {
+            Icon(
+                Icons.Default.Check,
+                contentDescription = "已選",
+                tint = JapaneseColor.Primary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
@@ -748,32 +943,182 @@ fun WeatherWidget() {
     WeeklyWeatherCardWithCitySelector()
 }
 
-// --- PackingListDialog ---
+// ✅ [修改] 打包清單 Dialog (整合 AI 生成 & 行程選擇)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PackingListDialog(onDismiss: () -> Unit) {
     var newItemName by remember { mutableStateOf("") }
+    var isGenerating by remember { mutableStateOf(false) }
+
+    // 行程選擇器狀態
+    var expanded by remember { mutableStateOf(false) }
+    var selectedTrip by remember { mutableStateOf<Trip?>(null) }
+
+    // 如果有行程，預設選第一個
+    LaunchedEffect(Unit) {
+        if (MockData.trips.isNotEmpty()) {
+            selectedTrip = MockData.trips.first()
+        }
+    }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("打包清單") },
+        title = {
+            Text("打包清單", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+        },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = newItemName, onValueChange = { newItemName = it }, placeholder = { Text("新增物品...") }, modifier = Modifier.weight(1f).height(50.dp), singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White))
-                    IconButton(onClick = { if (newItemName.isNotBlank()) { MockData.packingList.add(PackingItem(name = newItemName)); newItemName = "" } }) { Icon(Icons.Filled.Add, null, tint = JapaneseColor.Primary) }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 1. 行程選擇 (用於 AI 生成上下文)
+                if (MockData.trips.isNotEmpty()) {
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = { expanded = !expanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = selectedTrip?.name ?: "選擇行程 (AI 生成用)",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("目標行程") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                            modifier = Modifier.menuAnchor().fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White,
+                                unfocusedContainerColor = Color.White
+                            )
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            modifier = Modifier.background(Color.White)
+                        ) {
+                            MockData.trips.forEach { trip ->
+                                DropdownMenuItem(
+                                    text = { Text(trip.name) },
+                                    onClick = {
+                                        selectedTrip = trip
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text("💡 建立行程後，可使用 AI 自動生成建議清單喔！", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 }
-                Spacer(Modifier.height(16.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+
+                // 2. AI 生成按鈕 (有選行程才顯示)
+                if (selectedTrip != null) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                isGenerating = true
+                                try {
+                                    val items = UnifiedAIHelper.generatePackingList(
+                                        destination = selectedTrip!!.destination,
+                                        days = selectedTrip!!.days,
+                                        dateRange = selectedTrip!!.dateRange
+                                    )
+                                    if (items.isNotEmpty()) {
+                                        items.forEach { MockData.addPackingItem(PackingItem(name = it)) }
+                                        Toast.makeText(context, "已新增 ${items.size} 項建議", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "生成失敗，請確認 AI 設定", Toast.LENGTH_SHORT).show()
+                                    }
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "錯誤: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                                isGenerating = false
+                            }
+                        },
+                        enabled = !isGenerating,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Accent)
+                    ) {
+                        if (isGenerating) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("AI 思考中...")
+                        } else {
+                            Icon(Icons.Default.AutoAwesome, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("AI 智慧生成建議")
+                        }
+                    }
+                }
+
+                Divider()
+
+                // 3. 手動新增
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newItemName,
+                        onValueChange = { newItemName = it },
+                        placeholder = { Text("新增物品...") },
+                        modifier = Modifier.weight(1f).height(50.dp),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = JapaneseColor.Primary,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                    IconButton(onClick = {
+                        if (newItemName.isNotBlank()) {
+                            MockData.addPackingItem(PackingItem(name = newItemName))
+                            newItemName = ""
+                        }
+                    }) {
+                        Icon(Icons.Filled.Add, null, tint = JapaneseColor.Primary)
+                    }
+                }
+
+                // 4. 清單列表
+                LazyColumn(modifier = Modifier.heightIn(max = 250.dp)) {
                     items(MockData.packingList) { item ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            Checkbox(checked = item.isChecked, onCheckedChange = { isChecked -> val index = MockData.packingList.indexOf(item); if (index != -1) MockData.packingList[index] = item.copy(isChecked = isChecked) })
-                            Text(text = item.name, style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (item.isChecked) TextDecoration.LineThrough else null, color = if (item.isChecked) Color.Gray else Color.Black), modifier = Modifier.weight(1f).clickable { MockData.packingList.remove(item) })
-                            IconButton(onClick = { MockData.packingList.remove(item) }) { Icon(Icons.Outlined.Delete, null, tint = Color.Gray, modifier = Modifier.size(20.dp)) }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Checkbox(
+                                checked = item.isChecked,
+                                onCheckedChange = { isChecked ->
+                                    val index = MockData.packingList.indexOf(item)
+                                    if (index != -1) MockData.packingList[index] = item.copy(isChecked = isChecked)
+                                    MockData.updatePackingItem(item.copy(isChecked = isChecked))
+                                }
+                            )
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
+                                    color = if (item.isChecked) Color.Gray else Color.Black
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { MockData.removePackingItem(item) }) {
+                                Icon(Icons.Outlined.Delete, null, tint = Color.Gray, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                    if (MockData.packingList.isEmpty()) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                Text("清單是空的", color = Color.LightGray)
+                            }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } }, containerColor = JapaneseColor.Surface
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
+        containerColor = JapaneseColor.Surface
     )
 }
 

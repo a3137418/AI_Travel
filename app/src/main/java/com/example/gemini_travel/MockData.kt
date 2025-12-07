@@ -548,8 +548,6 @@ object MockData {
         deleteData("tickets", ticketId)
         deleteData("expenses", "TICKET-$ticketId")
     }
-    fun getTicketsForTrip(tripId: String) = tickets.filter { it.tripId == tripId }
-
     // 自動同步票券到記帳
     private fun syncTicketExpense(ticket: Ticket) {
         if (ticket.price > 0) {

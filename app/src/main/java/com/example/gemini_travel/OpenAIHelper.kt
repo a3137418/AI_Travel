@@ -194,4 +194,10 @@ object OpenAIHelper {
     suspend fun queryTransportation(origin: String, destination: String, date: String): String {
         return callOpenAI("交通查詢：從 $origin 到 $destination，時間 $date")
     }
+    // ✅ 5. [新增] 產生打包清單
+    suspend fun generatePackingList(destination: String, days: Int, dateRange: String): List<String> {
+        val prompt = "我要去 $destination 旅行 $days 天 ($dateRange)。列出 5-8 項必備打包物品，用逗號分隔，不要有編號。"
+        val result = callOpenAI(prompt)
+        return result.split("[,，、\n]".toRegex()).map { it.trim() }.filter { it.isNotBlank() }
+    }
 }

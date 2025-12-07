@@ -163,6 +163,30 @@ object GeminiHelper {
             } catch (e: Exception) { "查詢失敗" }
         }
     }
+    // ✅ 5. [新增] 產生打包清單
+    suspend fun generatePackingList(destination: String, days: Int, dateRange: String): List<String> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val prompt = """
+                    我要去 $destination 旅行 $days 天 (日期: $dateRange)。
+                    請列出 5-8 項必備的打包物品（例如衣物、證件、電子產品等）。
+                    請直接回傳物品名稱，用逗號分隔，不要有編號或額外文字。
+                    範例：護照, 變壓器, 暈車藥
+                """.trimIndent()
+
+                val response = getTextModel().generateContent(prompt)
+                val text = response.text ?: return@withContext emptyList()
+
+                // 解析回傳字串 (逗號分隔)
+                text.split("[,，、\n]".toRegex())
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+            } catch (e: Exception) {
+                Log.e("Gemini", "Packing List Error: ${e.message}")
+                emptyList()
+            }
+        }
+    }
     // ✅ [新增] 聊天功能 (支援上下文)
     suspend fun chat(history: List<ChatMessage>, userMessage: String): String {
         return withContext(Dispatchers.IO) {

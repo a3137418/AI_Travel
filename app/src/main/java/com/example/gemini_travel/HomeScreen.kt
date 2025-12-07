@@ -1,5 +1,9 @@
 package com.example.gemini_travel
 
+import android.os.Build
+import android.util.Log
+import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,16 +21,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.concurrent.TimeUnit
-
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 // ---------------------------------------------------------
 //  首頁：儀表板風格
 // ---------------------------------------------------------
 
+@RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun HomeScreen(
     onTripClick: (String) -> Unit,
@@ -35,7 +43,7 @@ fun HomeScreen(
     onRecommendationClick: (String) -> Unit,
     onNavToTrips: () -> Unit,
     onNavToTickets: () -> Unit,
-    onChatClick: () -> Unit // ✅ 新增
+    onChatClick: () -> Unit
 ) {
     val today = Date()
     val upcomingTrip = remember(MockData.trips.size) {
@@ -52,6 +60,8 @@ fun HomeScreen(
     var showPackingDialog by remember { mutableStateOf(false) }
 
     if (showCurrencyDialog) CurrencyConverterDialog { showCurrencyDialog = false }
+
+    // ✅ 這裡呼叫 PackingListDialog，裡面已經包含 AI 生成按鈕
     if (showPackingDialog) PackingListDialog { showPackingDialog = false }
 
     LazyColumn(
@@ -81,12 +91,10 @@ fun HomeScreen(
             }
         }
 
-        // 2. 一週天氣（可切換城市）
-        item {
-            WeeklyWeatherCardWithCitySelector()
-        }
+        // 2. 一週天氣
+        item { WeeklyWeatherCardWithCitySelector() }
 
-        // 3. 最近行程縮圖卡（如果有行程）
+        // 3. 最近行程
         if (upcomingTrip != null) {
             item {
                 RecentTripMiniCard(
@@ -94,10 +102,9 @@ fun HomeScreen(
                     onClick = { onTripClick(upcomingTrip.id) }
                 )
             }
+            // ❌ 移除：這裡不再顯示 PackingListSection
         } else {
-            item {
-                NoTripCard(onClick = onAIPlanClick)
-            }
+            item { NoTripCard(onClick = onAIPlanClick) }
         }
 
         item {
@@ -109,25 +116,21 @@ fun HomeScreen(
             )
         }
 
-        // 4. 快速功能網格 (已加入餐廳與住宿)
+        // 4. 快速功能
         item {
             QuickActionsGrid(
                 onTranslate = onTranslateClick,
                 onCurrency = { showCurrencyDialog = true },
-                onPacking = { showPackingDialog = true },
-                onRecommend = { type -> onRecommendationClick(type) }, // 修改 callback 以支援不同類型
+                onPacking = { showPackingDialog = true }, // 這裡點擊會觸發上面的 Dialog
+                onRecommend = { type -> onRecommendationClick(type) },
                 onChat = onChatClick
             )
         }
 
-        // 5. 底部 AI 行程卡
-        item {
-            AiPlannerEntryCard(onClick = onAIPlanClick)
-        }
+        // 5. AI 入口
+        item { AiPlannerEntryCard(onClick = onAIPlanClick) }
 
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
-        }
+        item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 }
 
@@ -295,7 +298,155 @@ fun AiPlannerEntryCard(onClick: () -> Unit) {
         }
     }
 }
+// 在 PackingListSection 中添加 AI 生成按鈕
+@Composable
+fun PackingListSection(tripId: String?, onNavigateToPacking: () -> Unit) {
+    val trip = tripId?.let { MockData.getTrip(it) }
+    var isGenerating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "打包清單",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // ✅ AI 生成按鈕
+                if (trip != null) {
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                isGenerating = true
+                                try {
+                                    val items = UnifiedAIHelper.generatePackingList(
+                                        destination = trip.destination,
+                                        days = trip.days,
+                                        dateRange = trip.dateRange
+                                    )
+
+                                    if (items.isNotEmpty()) {
+                                        items.forEach { itemName ->
+                                            MockData.addPackingItem(
+                                                PackingItem(name = itemName)
+                                            )
+                                        }
+                                        Toast.makeText(
+                                            context,
+                                            "已生成 ${items.size} 項打包清單",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "生成失敗，請重試",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                } catch (e: Exception) {
+                                    Log.e("PackingList", "AI 生成失敗: ${e.message}")
+                                    Toast.makeText(
+                                        context,
+                                        "生成失敗：${e.message}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                isGenerating = false
+                            }
+                        },
+                        enabled = !isGenerating
+                    ) {
+                        if (isGenerating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = JapaneseColor.Accent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = "AI 生成",
+                                tint = JapaneseColor.Accent
+                            )
+                        }
+                    }
+                }
+
+                // ✅ 使用 AutoMirrored.Filled.ArrowForward
+                IconButton(onClick = onNavigateToPacking) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "查看全部"
+                    )
+                }
+            }
+        }
+
+        // 顯示打包清單項目
+        val packingItems = MockData.packingList
+
+        if (packingItems.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("還沒有打包項目", color = Color.Gray)
+            }
+        } else {
+            packingItems.take(5).forEach { item ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = item.isChecked,
+                        onCheckedChange = {
+                            val updated = item.copy(isChecked = it)
+                            MockData.updatePackingItem(updated)
+                        }
+                    )
+                    Text(
+                        item.name,
+                        modifier = Modifier.padding(start = 8.dp),
+                        style = if (item.isChecked) {
+                            MaterialTheme.typography.bodyMedium.copy(
+                                textDecoration = TextDecoration.LineThrough,
+                                color = Color.Gray
+                            )
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        }
+                    )
+                }
+            }
+
+            // 如果有更多項目，顯示提示
+            if (packingItems.size > 5) {
+                Text(
+                    "還有 ${packingItems.size - 5} 項...",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+            }
+        }
+    }
+}
 @Composable
 fun UpcomingTripHero(title: String, dateRange: String, onOpenTrip: () -> Unit) {
     Box(
