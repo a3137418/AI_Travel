@@ -10,8 +10,10 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -84,28 +86,67 @@ fun RecommendationScreen(
     var userRequirements by remember { mutableStateOf("") }
     var selectedPlace by remember { mutableStateOf<Place?>(null) }
 
+    // ✅ 新增：地圖標記狀態 (Place + LatLng)
+    var mapMarkers by remember { mutableStateOf<List<Pair<Place, LatLng>>>(emptyList()) }
+    val cameraPositionState = rememberCameraPositionState()
+
     val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
 
+
+    fun geocodePlaces(places: List<Place>, region: String) {
+        scope.launch(Dispatchers.IO) {
+            val newMarkers = mutableListOf<Pair<Place, LatLng>>()
+            val geocoder = Geocoder(context, Locale.getDefault())
+
+            places.forEach { place ->
+                try {
+                    // 組合搜尋字串：地點 + 區域 (提高準確度)
+                    val query = "${place.name} $region"
+                    val addresses = geocoder.getFromLocationName(query, 1)
+                    if (!addresses.isNullOrEmpty()) {
+                        val latLng = LatLng(addresses[0].latitude, addresses[0].longitude)
+                        newMarkers.add(place to latLng)
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+
+            withContext(Dispatchers.Main) {
+                mapMarkers = newMarkers
+                // 如果有找到座標，移動鏡頭到第一個點
+                if (newMarkers.isNotEmpty()) {
+                    cameraPositionState.animate(
+                        CameraUpdateFactory.newLatLngZoom(newMarkers.first().second, 12f)
+                    )
+                }
+            }
+        }
+    }
+
+
     fun fetchRecommendations(location: String, type: String, requirements: String) {
-        // ✅ 檢查 API Key
         val model = MockData.selectedAIModel.value
         val hasKey = if (model == "Gemini") MockData.userGeminiApiKey.value.isNotBlank() else MockData.userOpenAiApiKey.value.isNotBlank()
 
         if (!hasKey) {
             Toast.makeText(context, "未設定 $model API Key，請前往設定。", Toast.LENGTH_LONG).show()
-            onNavToAccount() // 跳轉
+            onNavToAccount()
             return
         }
+
         scope.launch {
             isLoading = true
             errorMessage = null
             recommendations = emptyList()
+            mapMarkers = emptyList()
 
-            // ✅ 改用 UnifiedAIHelper 支援雙模型
             val results = UnifiedAIHelper.recommendPlaces(location, type, requirements)
 
             if (results.isNotEmpty()) {
                 recommendations = results
+                // 取得結果後，開始轉換座標
+                geocodePlaces(results, location)
             } else {
                 errorMessage = "AI 暫時無法提供推薦，請稍後再試。"
             }
@@ -246,24 +287,64 @@ fun RecommendationScreen(
             }
 
             if (isLoading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = JapaneseColor.Primary)
-                        Spacer(Modifier.height(16.dp))
-                        Text("AI 正在搜尋...", color = JapaneseColor.TextSecondary)
-                    }
-                }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(color = JapaneseColor.Primary); Spacer(Modifier.height(16.dp)); Text("AI 正在搜尋並比對真實照片...", color = JapaneseColor.TextSecondary) } }
             } else if (errorMessage != null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(errorMessage!!, color = Color.Gray) }
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    items(recommendations) { place ->
-                        PlaceItem(place, locationContext = currentLocationName, onClick = { selectedPlace = place })
+                // ✅ 切割畫面：上方列表，下方地圖
+                Column(Modifier.fillMaxSize()) {
+                    // 上方列表 (權重 1f)
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.weight(1f) // 佔用剩餘空間
+                    ) {
+                        items(recommendations) { place ->
+                            PlaceItem(place, locationContext = currentLocationName, onClick = { selectedPlace = place })
+                        }
+                    }
+
+                    // ✅ 下方地圖預覽 (固定高度 250dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp)
+                            .border(BorderStroke(1.dp, Color.LightGray))
+                    ) {
+                        GoogleMap(
+                            modifier = Modifier.fillMaxSize(),
+                            cameraPositionState = cameraPositionState,
+                            uiSettings = MapUiSettings(zoomControlsEnabled = true)
+                        ) {
+                            // 繪製所有推薦地點的標記
+                            mapMarkers.forEach { (place, latLng) ->
+                                Marker(
+                                    state = MarkerState(position = latLng),
+                                    title = place.name,
+                                    snippet = place.type.name, // 顯示類型
+                                    onClick = {
+                                        selectedPlace = place // 點擊 Marker 打開詳情
+                                        true
+                                    }
+                                )
+                            }
+                        }
+
+                        // 地圖上的標籤
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
+                            color = JapaneseColor.Primary.copy(alpha = 0.8f),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                "地圖預覽 (${mapMarkers.size} 個地點)",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }
