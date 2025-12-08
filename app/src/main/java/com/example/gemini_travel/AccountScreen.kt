@@ -75,6 +75,104 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlin.io.path.Path
 
+// --- 隱私權政策內容 ---
+private const val PRIVACY_POLICY_TEXT = """
+AI_Travel 隱私權政策
+生效日期：2025年12月04日
+
+歡迎使用 Gemini Travel: AI 智慧旅遊規劃助手（以下簡稱「本應用程式」）。本應用程式由 [您的開發者名稱/公司名稱]（以下簡稱「我們」）開發與營運。我們非常重視您的隱私權，本隱私權政策旨在說明我們如何收集、使用、儲存及保護您的個人資訊。
+
+1. 我們收集的資訊
+為了提供完整的旅遊規劃與記錄服務，我們可能會收集或要求存取以下類型的資訊：
+
+1.1 帳號資訊
+當您使用 Google 或 Facebook 登入，或透過 Email 註冊時，我們會收集您的：
+
+姓名（或暱稱）
+
+電子郵件地址
+
+個人頭像（Profile Picture）
+
+1.2 使用者內容
+我們會在 Firebase 雲端資料庫中儲存您在使用本應用程式時產生的資料，以便進行跨裝置同步：
+
+旅遊行程規劃（地點、日期、預算）
+
+每日活動詳情
+
+旅遊記帳紀錄
+
+與 AI 旅遊顧問的對話紀錄
+
+打包清單項目
+
+1.3 裝置權限與感測器數據
+為了提供特定功能，我們需要您授權以下權限：
+
+位置資訊 (Location)：用於「景點推薦」與「天氣查詢」功能，以提供您所在位置附近的資訊。
+
+麥克風 (Microphone)：用於「翻譯助手」的語音輸入功能。語音資料僅用於即時辨識，不會被永久儲存。
+
+相機與相簿 (Camera & Gallery)：用於上傳個人頭像、行程封面或活動照片。
+
+網際網路 (Internet)：用於連線至雲端伺服器、AI 模型與地圖服務。
+
+1.4 API 金鑰 (API Keys)
+若您在設定中輸入了自己的 Google Gemini API Key 或 OpenAI API Key：
+
+這些金鑰 僅儲存於您的裝置內部儲存空間 (SharedPreferences)。
+
+我們 絕不會 將您的私有金鑰上傳至我們的伺服器，或分享給任何第三方。
+
+金鑰僅用於您的裝置直接向 AI 服務供應商發送請求。
+
+2. 資訊的使用方式
+我們收集的資訊將用於以下用途：
+
+帳號驗證：確認您的身分並同步您的雲端資料。
+
+提供核心功能：生成 AI 行程、顯示地圖、計算匯率、儲存照片等。
+
+AI 服務互動：將您的旅遊需求文字發送至 AI 模型（Google Gemini 或 OpenAI）以獲取回應。
+
+3. 第三方服務與資料分享
+本應用程式整合了以下第三方服務，這些服務可能會依據其隱私權政策處理您的資料：
+
+Google Firebase：用於身分驗證 (Auth)、資料庫 (Firestore) 與檔案儲存 (Storage)。
+
+Google Maps Platform：用於顯示地圖、地點搜尋與導航。
+
+Google Gemini AI：用於生成行程與對話。
+
+OpenAI：若您選擇使用 GPT 模型，資料將傳送至 OpenAI 進行處理。
+
+Facebook SDK：用於 Facebook 帳號登入。
+
+除上述服務運作所需外，我們不會將您的個人資訊出售、出租或分享給其他第三方。
+
+4. 資料安全與刪除
+4.1 資料保護
+我們使用業界標準的加密技術（如 HTTPS）傳輸資料，並透過 Firebase 安全規則 (Security Rules) 確保只有您本人可以存取、修改或刪除您的個人資料與照片。
+
+4.2 資料刪除
+您擁有對自己資料的完全控制權：
+
+您可以在應用程式內隨時 刪除行程、照片或聊天紀錄，系統將同步從雲端伺服器中永久移除這些檔案。
+
+若您希望刪除整個帳號及其所有關聯資料，請透過下方聯絡方式與我們聯繫，或使用應用程式內的「刪除帳號」功能（若有實作）。
+
+5. 兒童隱私
+本應用程式不適用於未滿 13 歲的兒童。我們不會故意收集兒童的個人資訊。
+
+6. 隱私權政策的修訂
+我們可能會不時更新本隱私權政策。建議您定期查看本頁面以獲取最新資訊。任何變更在發布後即刻生效。
+
+7. 聯絡我們
+如果您對本隱私權政策有任何疑問或建議，請透過以下方式聯絡我們：
+
+開發者 Email：a3137418@gmail.com
+"""
 
 @Composable
 fun AccountScreen() {
@@ -123,6 +221,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     // ✅ 新增：控制忘記密碼 Dialog 的狀態
     var showForgotPasswordDialog by remember { mutableStateOf(false) }
+
     // Google Login
     val googleSignInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -552,8 +651,63 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
             }
         }
     }
+    Text("Login Screen Placeholder") // 佔位
 }
+// ✅ [新增] 語言選擇 Dialog
+@Composable
+fun LanguageSelectionDialog(currentLanguage: String, onDismiss: () -> Unit, onLanguageSelected: (String) -> Unit) {
+    val languages = listOf("繁體中文", "English", "日本語", "한국어")
 
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("選擇語言") },
+        text = {
+            Column {
+                languages.forEach { lang ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onLanguageSelected(lang) }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = (lang == currentLanguage),
+                            onClick = { onLanguageSelected(lang) }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(lang)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        containerColor = Color.White
+    )
+}
+// ✅ 新增：隱私權政策 Dialog (顯示內建文字)
+@Composable
+fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("隱私權政策", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = PRIVACY_POLICY_TEXT,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.DarkGray,
+                    lineHeight = 22.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("關閉") }
+        },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(16.dp)
+    )
+}
 @Composable
 fun LoggedInProfileScreen(onLogout: () -> Unit) {
     val userProfile by MockData.userProfile
@@ -570,15 +724,17 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
     var showAiModelDialog by remember { mutableStateOf(false) }
 
-// ✅ 修正：使用兩個獨立的 state 來暫存輸入值，按下儲存才寫回 MockData
-
-
+    // ✅ 一般設定狀態 (綁定 MockData)
+    var isNotificationsEnabled by remember { MockData.isNotificationsEnabled }
+    var currentLanguage by remember { MockData.appLanguage }
+    // ✅ 隱私權 Dialog 狀態
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     var showGallery by remember { mutableStateOf(false) }
     var showAvatarOptions by remember { mutableStateOf(false) }
     var showAvatarCropper by remember { mutableStateOf(false) }
     var tempAvatarUri by remember { mutableStateOf<Uri?>(null) }
     var isUploadingAvatar by remember { mutableStateOf(false) }
-
+    var showLanguageDialog by remember { mutableStateOf(false) } // ✅ 語言 Dialog
     val currencyList = remember(MockData.exchangeRates.value) {
         MockData.exchangeRates.value.keys.toList().sorted()
     }
@@ -595,7 +751,18 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             MockData.cleanupOrphanedGalleryPhotos()
         }
     }
-
+    // ✅ 語言選擇 Dialog
+    if (showLanguageDialog) {
+        LanguageSelectionDialog(
+            currentLanguage = currentLanguage,
+            onDismiss = { showLanguageDialog = false },
+            onLanguageSelected = {
+                MockData.setAppLanguage(it)
+                showLanguageDialog = false
+                scope.launch { snackbarHostState.showSnackbar("語言已切換為 $it") }
+            }
+        )
+    }
     // ✅ [補回] 頭像選擇器
     val avatarPickerLauncher = rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -641,6 +808,10 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     // ==== Dialog 區 ====
     if (showGallery) {
         PhotoGalleryDialog(onDismiss = { showGallery = false })
+    }
+    // ✅ 隱私權 Dialog
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
     }
 
     // ✅ 優化版 AI 設定 Dialog
@@ -771,33 +942,58 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                 Text(if (newEmail.isBlank()) "guest@travelmate.com" else newEmail, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
                 Spacer(Modifier.height(30.dp))
 
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) { Row(modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { StatItemPremium(tripCount.toString(), "規劃旅程", Icons.Outlined.Map); VerticalDivider(modifier = Modifier.height(40.dp)); StatItemPremium(totalDays.toString(), "足跡天數", Icons.Outlined.CalendarToday) } }
-                    SectionTitle("我的收藏")
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column { PremiumMenuItem(icon = Icons.Outlined.PhotoLibrary, title = "我的旅遊相簿", value = "${MockData.allUserPhotos.size} 張照片", iconBg = Color(0xFFFFF3E0), iconTint = Color(0xFFFF9800), onClick = { showGallery = true }) } }
-                    SectionTitle("帳戶資訊")
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { PremiumTextField(newName, { newName = it }, "暱稱", Icons.Outlined.Badge); PremiumTextField(newHomeCity, { newHomeCity = it }, "常用城市", Icons.Outlined.LocationCity); Row(verticalAlignment = Alignment.CenterVertically) { Box(modifier = Modifier.size(40.dp).background(Color(0xFFFFF8E1), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AttachMoney, null, tint = Color(0xFFFFA000)) }; Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { CurrencySelector("預設幣別", newCurrency, { newCurrency = it }, currencyList, quickCurrencyList.toMutableList()) } }; Button(onClick = { MockData.updateUser(newName, newEmail, newHomeCity, newCurrency); scope.launch { snackbarHostState.showSnackbar("設定已儲存") } }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) { Text("儲存變更", fontSize = 16.sp, fontWeight = FontWeight.Bold) } } }
-
-                    SectionTitle("一般設定")
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-                        Column {
-                            // ✅ 修改：將按鈕文字也更新
-                            PremiumMenuItem(icon = Icons.Outlined.SmartToy, title = "AI 模型與金鑰", value = selectedModel, iconBg = Color(0xFFE0F2F1), iconTint = Color(0xFF009688), onClick = { showAiModelDialog = true })
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = Color(0xFFF5F5F5))
-                            PremiumMenuItem(Icons.Outlined.Notifications, "通知設定", "開啟", Color(0xFFE3F2FD), Color(0xFF2196F3))
-                            PremiumMenuItem(Icons.Outlined.Translate, "語言", "繁體中文", Color(0xFFF3E5F5), Color(0xFF9C27B0))
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Button(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFEBEE), contentColor = Color(0xFFD32F2F)), border = BorderStroke(1.dp, Color(0xFFFFCDD2))) { Icon(Icons.AutoMirrored.Outlined.Logout, null); Spacer(Modifier.width(8.dp)); Text("登出帳號", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-                    Spacer(Modifier.height(40.dp))
-                }
+//                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+//                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) { Row(modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { StatItemPremium(tripCount.toString(), "規劃旅程", Icons.Outlined.Map); VerticalDivider(modifier = Modifier.height(40.dp)); StatItemPremium(totalDays.toString(), "足跡天數", Icons.Outlined.CalendarToday) } }
+//                    SectionTitle("我的收藏")
+//                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column { PremiumMenuItem(icon = Icons.Outlined.PhotoLibrary, title = "我的旅遊相簿", value = "${MockData.allUserPhotos.size} 張照片", iconBg = Color(0xFFFFF3E0), iconTint = Color(0xFFFF9800), onClick = { showGallery = true }) } }
+//                    SectionTitle("帳戶資訊")
+//                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) { Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { PremiumTextField(newName, { newName = it }, "暱稱", Icons.Outlined.Badge); PremiumTextField(newHomeCity, { newHomeCity = it }, "常用城市", Icons.Outlined.LocationCity); Row(verticalAlignment = Alignment.CenterVertically) { Box(modifier = Modifier.size(40.dp).background(Color(0xFFFFF8E1), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AttachMoney, null, tint = Color(0xFFFFA000)) }; Spacer(Modifier.width(16.dp)); Box(Modifier.weight(1f)) { CurrencySelector("預設幣別", newCurrency, { newCurrency = it }, currencyList, quickCurrencyList.toMutableList()) } }; Button(onClick = { MockData.updateUser(newName, newEmail, newHomeCity, newCurrency); scope.launch { snackbarHostState.showSnackbar("設定已儲存") } }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)) { Text("儲存變更", fontSize = 16.sp, fontWeight = FontWeight.Bold) } } }
+//
+//                    SectionTitle("一般設定")
+//                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+//                        Column {
+//                            // ✅ 修改：將按鈕文字也更新
+//                            PremiumMenuItem(icon = Icons.Outlined.SmartToy, title = "AI 模型與金鑰", value = selectedModel, iconBg = Color(0xFFE0F2F1), iconTint = Color(0xFF009688), onClick = { showAiModelDialog = true })
+//                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = Color(0xFFF5F5F5))
+//                            // ✅ 通知設定 (點擊切換)
+//                            PremiumMenuItem(
+//                                icon = Icons.Outlined.Notifications,
+//                                title = "通知設定",
+//                                value = if (isNotificationsEnabled) "開啟" else "關閉",
+//                                iconBg = Color(0xFFE3F2FD),
+//                                iconTint = Color(0xFF2196F3),
+//                                onClick = {
+//                                    MockData.setNotifications(!isNotificationsEnabled)
+//                                    scope.launch { snackbarHostState.showSnackbar(if(!isNotificationsEnabled) "通知已開啟，出發前一天0900通知您" else "通知已關閉") }
+//                                }
+//                            )
+//                            // ✅ 語言設定 (點擊開啟 Dialog)
+//                            PremiumMenuItem(
+//                                icon = Icons.Outlined.Translate,
+//                                title = "語言",
+//                                value = currentLanguage,
+//                                iconBg = Color(0xFFF3E5F5),
+//                                iconTint = Color(0xFF9C27B0),
+//                                onClick = { showLanguageDialog = true }
+//                            )
+//                            // 隱私權
+//                            PremiumMenuItem(
+//                                icon = Icons.Outlined.Info,
+//                                title = "隱私權政策",
+//                                value = "",
+//                                iconBg = Color(0xFFE1BEE7),
+//                                iconTint = Color(0xFF7B1FA2),
+//                                onClick = { showPrivacyDialog = true }
+//                            )
+//                        }
+//                    }
+//                    Spacer(Modifier.height(4.dp))
+//                    Button(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFEBEE), contentColor = Color(0xFFD32F2F)), border = BorderStroke(1.dp, Color(0xFFFFCDD2))) { Icon(Icons.AutoMirrored.Outlined.Logout, null); Spacer(Modifier.width(8.dp)); Text("登出帳號", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+//                    Spacer(Modifier.height(40.dp))
+//                }
             }
         }
     }
-
-
-
 
     // ==== 主畫面 ====
     Scaffold(
@@ -1218,19 +1414,45 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                                 modifier = Modifier.padding(horizontal = 20.dp),
                                 color = Color(0xFFF5F5F5)
                             )
+                            // ✅ [補回] 隱私權政策按鈕
+                            PremiumMenuItem(
+                                icon = Icons.Outlined.Info,
+                                title = "隱私權政策",
+                                value = "",
+                                iconBg = Color(0xFFE1BEE7),
+                                iconTint = Color(0xFF7B1FA2),
+                                onClick = { showPrivacyDialog = true }
+                            )
+                            // ✅ 通知設定 (點擊切換)
                             PremiumMenuItem(
                                 icon = Icons.Outlined.Notifications,
                                 title = "通知設定",
-                                value = "開啟",
+                                value = if (isNotificationsEnabled) "開啟" else "關閉",
                                 iconBg = Color(0xFFE3F2FD),
-                                iconTint = Color(0xFF2196F3)
+                                iconTint = Color(0xFF2196F3),
+                                onClick = {
+                                    // 1. 先決定新的狀態是什麼
+                                    val newStatus = !isNotificationsEnabled
+
+                                    // 2. 更新資料庫/設定
+                                    MockData.setNotifications(newStatus)
+
+                                    // 3. 根據新的狀態顯示對應訊息
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (newStatus) "通知已開啟，出發前一天通知" else "通知已關閉"
+                                        )
+                                    }
+                                }
                             )
+                            // ✅ 語言設定 (點擊開啟 Dialog)
                             PremiumMenuItem(
                                 icon = Icons.Outlined.Translate,
                                 title = "語言",
-                                value = "繁體中文",
+                                value = currentLanguage,
                                 iconBg = Color(0xFFF3E5F5),
-                                iconTint = Color(0xFF9C27B0)
+                                iconTint = Color(0xFF9C27B0),
+                                onClick = { showLanguageDialog = true }
                             )
                         }
                     }

@@ -193,7 +193,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.geometry)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.compose.ui.text)
-
+    // ✅ WorkManager (用於排程通知)
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
     // Testing
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

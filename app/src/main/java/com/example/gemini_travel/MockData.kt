@@ -24,7 +24,12 @@ object MockData {
     // ✅ 兩組 API Key 分開儲存
     var userGeminiApiKey = mutableStateOf("")
     var userOpenAiApiKey = mutableStateOf("")
-
+    // ✅ [新增] 一般設定狀態
+    var isNotificationsEnabled = mutableStateOf(true)
+    var appLanguage = mutableStateOf("繁體中文")
+    // ✅ [新增] 設定 Keys
+    private const val KEY_NOTIF = "key_notifications"
+    private const val KEY_LANG = "key_language"
     // ✅ SharedPreferences 設定
     private const val PREFS_NAME = "gemini_travel_prefs"
     private const val KEY_GEMINI = "key_gemini"
@@ -64,7 +69,8 @@ object MockData {
     private var eventListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var packingListener: com.google.firebase.firestore.ListenerRegistration? = null
     private var profileListener: com.google.firebase.firestore.ListenerRegistration? = null
-
+    // ✅ 新增：保存 applicationContext 以供排程使用
+    private var appContext: Context? = null
     // ✅ 初始化 (需傳入 Context 以讀取設定)
     fun initialize(context: Context) {
         // 1. 讀取已儲存的 API Key
@@ -93,7 +99,11 @@ object MockData {
             if (currentUser != null) {
                 userId = currentUser.uid
                 startListening()
+
             }
+            // ✅ [新增] 讀取一般設定
+            isNotificationsEnabled.value = prefs.getBoolean(KEY_NOTIF, true)
+            appLanguage.value = prefs.getString(KEY_LANG, "繁體中文") ?: "繁體中文"
         } catch (e: Exception) {
             Log.e(TAG, "Firebase 初始化失敗: ${e.message}")
         }
@@ -112,6 +122,21 @@ object MockData {
                 apply()
             }
             Log.d(TAG, "✅ API Key 已儲存")
+        }
+    }
+    // ✅ [新增] 儲存通知設定
+    fun setNotifications(enabled: Boolean) {
+        isNotificationsEnabled.value = enabled
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_NOTIF, enabled).apply()
+        }
+    }
+
+    // ✅ [新增] 儲存語言設定
+    fun setAppLanguage(lang: String) {
+        appLanguage.value = lang
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(KEY_LANG, lang).apply()
         }
     }
     fun clearData() {
@@ -427,16 +452,31 @@ object MockData {
         if (userId.isNotEmpty()) db.collection("users").document(userId).collection(col).document(id).delete()
     }
 
-    // Trip CRUD
-    fun addTrip(t: Trip) = saveData("trips", t.id, t)
-    // ✅ 修改：updateTrip 應該自動刷新相簿
+    // ✅ 修改：addTrip 加入自動排程
+    fun addTrip(t: Trip) {
+        saveData("trips", t.id, t)
+        // 排程通知 (如果使用者有開啟通知設定)
+        if (isNotificationsEnabled.value && appContext != null) {
+            NotificationScheduler.scheduleTripNotification(appContext!!, t)
+        }
+    }
     fun updateTrip(t: Trip) {
         saveData("trips", t.id, t)
-        refreshPhotoGallery() // 添加自動刷新
+        refreshPhotoGallery()
+        // 更新時先取消舊的，再排新的
+        if (isNotificationsEnabled.value && appContext != null) {
+            NotificationScheduler.cancelTripNotification(appContext!!, t.id)
+            NotificationScheduler.scheduleTripNotification(appContext!!, t)
+        }
     }
     fun deleteTrip(tripId: String) {
         Log.d("MockData", "🗑️ 刪除行程: $tripId")
+        deleteData("trips", tripId)
 
+        // ✅ 取消通知排程
+        if (appContext != null) {
+            NotificationScheduler.cancelTripNotification(appContext!!, tripId)
+        }
         val eventsToDelete = tripEvents.filter { it.tripId == tripId }
 
         CoroutineScope(Dispatchers.IO).launch {

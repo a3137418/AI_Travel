@@ -29,14 +29,24 @@ import com.google.android.libraries.places.api.Places
 import android.content.pm.PackageManager
 import android.util.Base64
 import java.security.MessageDigest
+import android.Manifest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 // 1. 這是 App 的進入點
 class MainActivity : ComponentActivity() {
+
+    // ✅ 註冊權限請求 Callback
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        if (isGranted) {
+            // 權限已取得
+        }
+    }
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-
         // ✅ 關鍵修改：傳入 Context (this)
         // 這樣 MockData 才能讀取手機裡的 SharedPreferences
         MockData.initialize(this)
@@ -45,12 +55,19 @@ class MainActivity : ComponentActivity() {
         if (!Places.isInitialized()) {
             Places.initialize(applicationContext, MAPS_API_KEY)
         }
-
+        // ✅ Android 13+ 請求通知權限
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         setContent {
             TravelMateTheme {
                 MainApp()
             }
         }
+
+
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
