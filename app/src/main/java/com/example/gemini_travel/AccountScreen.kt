@@ -721,6 +721,10 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
 
     // AI 設定狀態
     var selectedModel by remember { MockData.selectedAIModel }
+    // 暫存 API Key 輸入
+    var tempGeminiKey by remember { mutableStateOf(MockData.userGeminiApiKey.value) }
+    var tempOpenAiKey by remember { mutableStateOf(MockData.userOpenAiApiKey.value) }
+    var tempMapsKey by remember { mutableStateOf(MockData.userMapsApiKey.value) }
 
     var showAiModelDialog by remember { mutableStateOf(false) }
 
@@ -814,12 +818,15 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
     }
 
-    // ✅ 優化版 AI 設定 Dialog
+    // ✅ AI 設定 Dialog (優化版)
     if (showAiModelDialog) {
         // 使用 remember 確保在 Dialog 開啟期間變數是獨立的，不會互相干擾
-        var tempGeminiKey by remember { mutableStateOf(MockData.userGeminiApiKey.value) }
-        var tempOpenAiKey by remember { mutableStateOf(MockData.userOpenAiApiKey.value) }
-        var tempModel by remember { mutableStateOf(selectedModel) }
+        // 但這裡我們需要用傳入的值來初始化，確保每次打開都是最新的
+        var localModel by remember { mutableStateOf(selectedModel) }
+        var localGeminiKey by remember { mutableStateOf(tempGeminiKey) }
+        var localOpenAiKey by remember { mutableStateOf(tempOpenAiKey) }
+        var localmapKey by remember { mutableStateOf(tempMapsKey) }
+
 
         AlertDialog(
             onDismissRequest = { showAiModelDialog = false },
@@ -830,35 +837,32 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("選擇預設模型", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
-
-                    // 模型選擇
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { tempModel = "Gemini" }.padding(8.dp)) {
-                            RadioButton(selected = tempModel == "Gemini", onClick = { tempModel = "Gemini" })
-                            Text("Google Gemini 2.5 Flash") // ✅ 更新名稱
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { localModel = "Gemini" }.padding(8.dp)) {
+                            RadioButton(selected = localModel == "Gemini", onClick = { localModel = "Gemini" })
+                            Text("Google Gemini 2.5 Flash")
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { tempModel = "GPT-5-nano" }.padding(8.dp)) {
-                            RadioButton(selected = tempModel == "GPT-5-nano", onClick = { tempModel = "GPT-5-nano" })
-                            Text("OpenAI GPT-5-nano")
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { localModel = "GPT-4o" }.padding(8.dp)) {
+                            RadioButton(selected = localModel == "GPT-4o", onClick = { localModel = "GPT-4o" })
+                            Text("OpenAI GPT-4o")
                         }
                     }
 
                     Divider()
 
-                    // Gemini Key 輸入
+                    // Gemini Key
                     Column {
                         Text("Gemini API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
-                            value = tempGeminiKey,
-                            onValueChange = { tempGeminiKey = it },
+                            value = localGeminiKey,
+                            onValueChange = { localGeminiKey = it },
                             placeholder = { Text("AIzaSy...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(4.dp))
-                        // ✅ 申請連結
                         Text(
-                            text = "👉 點此免費申請 Gemini Key(官方網址)",
+                            text = "👉 點此免費申請 Gemini Key (官方網址)",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
@@ -868,20 +872,19 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         )
                     }
 
-                    // OpenAI Key 輸入
+                    // OpenAI Key
                     Column {
                         Text("OpenAI API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
-                            value = tempOpenAiKey,
-                            onValueChange = { tempOpenAiKey = it },
+                            value = localOpenAiKey,
+                            onValueChange = { localOpenAiKey = it },
                             placeholder = { Text("sk-...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(4.dp))
-                        // ✅ 申請連結
                         Text(
-                            text = "👉 點此免費申請 OpenAI Key(官方網址)",
+                            text = "👉 點此申請 OpenAI Key (官方網址)",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
@@ -890,8 +893,31 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                             }
                         )
                     }
-
-                    // ✅ 免責聲明
+                    // ✅ [新增] Maps Key 輸入
+                    Column {
+                        Text("Google Maps API Key (圖片/推薦)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = localmapKey,
+                            onValueChange = { localmapKey = it },
+                            placeholder = { Text("AIzaSy...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "👉 點此申請 Maps Key (需綁定帳單)",
+                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                            color = JapaneseColor.Primary,
+                            modifier = Modifier.clickable {
+                                // 引導到 Google Cloud Console
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/projectselector2/google/maps-apis/credentials"))
+                                context.startActivity(intent)
+                            }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text("⚠️ 修改 Maps Key 後，請完全關閉並重新啟動 App 才會生效；若無設置，則將不會產生封面圖片。", color = Color.Red, fontSize = 12.sp)
+                    }
+                    // 免責聲明
                     Surface(
                         color = Color(0xFFFFF3E0),
                         shape = RoundedCornerShape(8.dp),
@@ -909,8 +935,12 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             confirmButton = {
                 Button(
                     onClick = {
-                        // ✅ 修改：使用 saveAiSettings，這樣才會存進 SharedPreferences
-                        MockData.saveAiSettings(selectedModel, tempGeminiKey, tempOpenAiKey)
+                        // ✅ 更新 MockData
+                        MockData.saveAiSettings(localModel, localGeminiKey, localOpenAiKey,localmapKey)
+                        // 更新 UI 狀態以反映變更
+                        selectedModel = localModel
+                        tempGeminiKey = localGeminiKey
+                        tempOpenAiKey = localOpenAiKey
 
                         showAiModelDialog = false
                         scope.launch { snackbarHostState.showSnackbar("AI 設定已更新") }

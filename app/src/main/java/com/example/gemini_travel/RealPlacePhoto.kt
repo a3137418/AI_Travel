@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +48,14 @@ fun RealPlacePhoto(
     val context = LocalContext.current
     var photoBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-
+    // ✅ 檢查 Places 是否已初始化 (代表是否有 Key)
+    val isPlacesReady = Places.isInitialized()
     // 用來監聽變化
     LaunchedEffect(placeName, location, photoIndex) {
+        if (!isPlacesReady) {
+            isLoading = false
+            return@LaunchedEffect
+        }
         isLoading = true
         photoBitmap = null
 
@@ -120,7 +126,11 @@ fun RealPlacePhoto(
             )
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (isLoading) {
+                if (!isPlacesReady) {
+                    // ✅ 顯示提示：請設定 Key
+                    Icon(Icons.Outlined.KeyOff, null, tint = Color.Gray)
+                    Text("需設定 Key", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                }else if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Gray, strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Outlined.Image, null, tint = Color.Gray)

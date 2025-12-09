@@ -24,6 +24,9 @@ object MockData {
     // ✅ 兩組 API Key 分開儲存
     var userGeminiApiKey = mutableStateOf("")
     var userOpenAiApiKey = mutableStateOf("")
+
+    // ✅ [新增] 自訂 Google Maps Key
+    var userMapsApiKey = mutableStateOf("")
     // ✅ [新增] 一般設定狀態
     var isNotificationsEnabled = mutableStateOf(true)
     var appLanguage = mutableStateOf("繁體中文")
@@ -34,6 +37,7 @@ object MockData {
     private const val PREFS_NAME = "gemini_travel_prefs"
     private const val KEY_GEMINI = "key_gemini"
     private const val KEY_OPENAI = "key_openai"
+    private const val KEY_MAPS = "key_maps" // ✅ 新增 Key
     private const val KEY_MODEL = "key_model"
     private lateinit var prefs: SharedPreferences
 
@@ -79,6 +83,8 @@ object MockData {
             selectedAIModel.value = prefs.getString(KEY_MODEL, "Gemini") ?: "Gemini"
             userGeminiApiKey.value = prefs.getString(KEY_GEMINI, "") ?: ""
             userOpenAiApiKey.value = prefs.getString(KEY_OPENAI, "") ?: ""
+            // ✅ 讀取 Maps Key
+            userMapsApiKey.value = prefs.getString(KEY_MAPS, "") ?: ""
             Log.d(TAG, "✅ API Key 已讀取")
         } catch (e: Exception) {
             Log.e(TAG, "讀取設定失敗: ${e.message}")
@@ -109,16 +115,18 @@ object MockData {
         }
     }
     // ✅ 儲存設定到手機
-    fun saveAiSettings(model: String, geminiKey: String, openAiKey: String) {
+    fun saveAiSettings(model: String, geminiKey: String, openAiKey: String, mapsKey: String) {
         selectedAIModel.value = model
         userGeminiApiKey.value = geminiKey
         userOpenAiApiKey.value = openAiKey
+        userMapsApiKey.value = mapsKey
 
         if (::prefs.isInitialized) {
             prefs.edit().apply {
                 putString(KEY_MODEL, model)
                 putString(KEY_GEMINI, geminiKey)
                 putString(KEY_OPENAI, openAiKey)
+                putString(KEY_MAPS, mapsKey)
                 apply()
             }
             Log.d(TAG, "✅ API Key 已儲存")

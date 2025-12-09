@@ -50,10 +50,18 @@ class MainActivity : ComponentActivity() {
         // ✅ 關鍵修改：傳入 Context (this)
         // 這樣 MockData 才能讀取手機裡的 SharedPreferences
         MockData.initialize(this)
-
-        val MAPS_API_KEY = BuildConfig.MAPS_API_KEY
-        if (!Places.isInitialized()) {
-            Places.initialize(applicationContext, MAPS_API_KEY)
+        // ✅ 2. 決定使用哪把 Maps Key
+        // 如果使用者有設定，就用使用者的；否則用 BuildConfig 的預設值
+        val userMapsKey = MockData.userMapsApiKey.value
+        if (userMapsKey.isNotBlank()) {
+            if (!Places.isInitialized()) {
+                try {
+                    Places.initialize(applicationContext, userMapsKey)
+                } catch (e: Exception) {
+                    // Key 格式錯誤等
+                    e.printStackTrace()
+                }
+            }
         }
         // ✅ Android 13+ 請求通知權限
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
