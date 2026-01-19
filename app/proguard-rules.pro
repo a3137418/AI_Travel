@@ -64,5 +64,10 @@
 -keep class * implements com.google.gson.JsonDeserializer
 
 # 保留您自己的數據類
--keep class com.example.gemini_travel.data.** { *; }
--keep class com.example.gemini_travel.model.** { *; }
+-keep class com.fuchiang.AI_Travel.data.** { *; }
+-keep class com.fuchiang.AI_Travel.model.** { *; }
+
+# 忽略 Apache HttpClient 與 Android 系統類別之間的重複與衝突警告
+-dontwarn org.apache.http.**
+-dontwarn android.net.http.AndroidHttpClient
+-keep class org.apache.http.** { *; }

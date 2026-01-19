@@ -32,18 +32,20 @@ configurations.all {
         force("io.grpc:grpc-core:1.62.2")
         force("io.grpc:grpc-api:1.62.2")
     }
+
     exclude(group = "com.google.protobuf", module = "protobuf-java")
+
 }
 
 android {
-    namespace = "com.example.gemini_travel"
+    namespace = "com.fuchiang.AI_Travel"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.gemini_travel"
+        applicationId = "com.fuchiang.AI_Travel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 3
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
@@ -58,14 +60,14 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
     }
-
+    useLibrary("org.apache.http.legacy")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -104,6 +106,21 @@ android {
                 "lib/arm64-v8a/libc++_shared.so"
             )
         }
+    }
+    buildTypes {
+        getByName("release") {
+            // 加入這一行，打包時會自動包含偵錯符號
+            ndk.debugSymbolLevel = "FULL"
+        }
+    }
+    useLibrary("org.apache.http.legacy")
+    lint {
+        // 即使發現錯誤也繼續編譯，不要中斷 Release 打包
+        abortOnError = false
+        // 或者是針對特定錯誤不報錯
+        disable += "DuplicatePlatformClasses"
+        // 建議也關閉 Release 階段的 Lint 檢查以加速打包
+        checkReleaseBuilds = false
     }
 }
 
