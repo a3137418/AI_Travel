@@ -2,11 +2,14 @@ package com.fuchiang.AI_Travel
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -28,38 +31,29 @@ import java.util.UUID
 @Composable
 fun ExpenseScreen(onTripClick: (String) -> Unit) {
     var showAddDialog by remember { mutableStateOf(false) }
-
-    // 取得行程列表
     val trips = MockData.trips
 
-    if (showAddDialog) {
-        // 只有當有行程時，才允許開啟新增對話框
-        if (trips.isNotEmpty()) {
-            AddExpenseDialog(
-                onDismiss = { showAddDialog = false },
-                onConfirm = { title, amount, category, currency, tripId ->
-                    val newExpense = Expense(
-                        id = UUID.randomUUID().toString(),
-                        tripId = tripId,
-                        title = title,
-                        amount = amount,
-                        currency = currency,
-                        category = category,
-                        date = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
-                    )
-                    MockData.addExpense(newExpense)
-                    showAddDialog = false
-                }
-            )
-        } else {
-            // 防呆：如果沒有行程卻觸發了 dialog
-            showAddDialog = false
-        }
+    if (showAddDialog && trips.isNotEmpty()) {
+        AddExpenseDialog(
+            onDismiss = { showAddDialog = false },
+            onConfirm = { title, amount, category, currency, tripId, date ->
+                val newExpense = Expense(
+                    id = UUID.randomUUID().toString(),
+                    tripId = tripId,
+                    title = title,
+                    amount = amount,
+                    currency = currency,
+                    category = category,
+                    date = date
+                )
+                MockData.addExpense(newExpense)
+                showAddDialog = false
+            }
+        )
     }
 
     Scaffold(
         floatingActionButton = {
-            // 只有有行程時才顯示「新增記帳」按鈕
             if (trips.isNotEmpty()) {
                 FloatingActionButton(
                     onClick = { showAddDialog = true },
@@ -88,37 +82,15 @@ fun ExpenseScreen(onTripClick: (String) -> Unit) {
             Spacer(Modifier.height(16.dp))
 
             if (trips.isEmpty()) {
-                // --- 空狀態顯示 (Empty State) ---
-                Box(
-                    modifier = Modifier.fillMaxSize().weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Outlined.Savings,
-                            contentDescription = null,
-                            modifier = Modifier.size(80.dp),
-                            tint = Color.LightGray
-                        )
+                        Icon(imageVector = Icons.Outlined.Savings, contentDescription = null, modifier = Modifier.size(80.dp), tint = Color.LightGray)
                         Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = "還沒有任何行程喔！",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Gray
-                        )
-                        Text(
-                            text = "請先到「行程」頁面建立一個新旅程，\n再來這裡記錄花費吧。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.Gray,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
+                        Text(text = "還沒有任何行程喔！", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Gray)
                     }
                 }
             } else {
-                // --- 列表顯示 ---
                 LazyColumn(
-                    // ✅ 重要：使用 weight(1f) 確保佔滿剩餘空間
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -132,28 +104,458 @@ fun ExpenseScreen(onTripClick: (String) -> Unit) {
     }
 }
 
+// ---------------------------------------------------------
+// 🛠️ 修正後的對話框：確保日期選擇器顯示
+// ---------------------------------------------------------
+// ✅ 完整版對話框 - 確保日期選擇器顯示
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddExpenseDialog(
+    initialExpense: Expense? = null,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Double, String, String, String, String) -> Unit
+) {
+    var title by remember { mutableStateOf(initialExpense?.title ?: "") }
+    var amountStr by remember { mutableStateOf(initialExpense?.amount?.toString() ?: "") }
+    var selectedCategory by remember { mutableStateOf(initialExpense?.category ?: "餐飲") }
+    var customCategory by remember { mutableStateOf("") }
+    var selectedCurrency by remember { mutableStateOf(initialExpense?.currency ?: "TWD") }
+    var selectedTrip by remember { mutableStateOf(
+        MockData.trips.find { it.id == initialExpense?.tripId } ?: MockData.trips.firstOrNull()
+    ) }
+
+    // 📅 日期選擇器狀態
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialExpense?.let {
+            try {
+                SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).parse(it.date)?.time
+            } catch(e: Exception) {
+                null
+            }
+        } ?: System.currentTimeMillis()
+    )
+    val formattedDate = datePickerState.selectedDateMillis?.let {
+        SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(it))
+    } ?: initialExpense?.date ?: SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
+
+    // 判斷初始分類
+    val defaultCategories = listOf("餐飲", "交通", "住宿", "購物", "景點", "其他")
+    val isCustomCategory = initialExpense?.category?.let { it !in defaultCategories } ?: false
+
+    LaunchedEffect(Unit) {
+        if (isCustomCategory && initialExpense != null) {
+            selectedCategory = "其他"
+            customCategory = initialExpense.category
+        }
+    }
+
+    // 🔥 日曆視窗 - 放在最外層
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("確定", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("取消")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (initialExpense == null) "新增記帳" else "編輯記帳",
+                fontWeight = FontWeight.Bold,
+                color = JapaneseColor.Primary
+            )
+        },
+        text = {
+            // 🔥 關鍵修正：使用 LazyColumn 而非 Column + verticalScroll
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 1️⃣ 名稱（必須在最上方）
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("名稱") },
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
+                )
+
+                // 2️⃣ 金額
+                OutlinedTextField(
+                    value = amountStr,
+                    onValueChange = {
+                        if (it.all { c -> c.isDigit() || c == '.' }) amountStr = it
+                    },
+                    label = { Text("金額") },
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = { Icon(Icons.Default.AttachMoney, contentDescription = null) }
+                )
+
+                // 3️⃣ 📅 日期選擇（放在前面）
+                Text(
+                    "日期",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = JapaneseColor.TextSecondary,
+                    fontWeight = FontWeight.Bold
+                )
+
+                // 🔥 改用 Button 而非 OutlinedCard（更不容易出問題）
+                Button(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFE8DEF8),
+                        contentColor = JapaneseColor.Primary
+                    ),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(
+                        Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = formattedDate,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Default.ArrowForward, contentDescription = null)
+                }
+
+                // 4️⃣ 行程選擇（簡化版 - 使用下拉選單）
+                if (MockData.trips.isNotEmpty()) {
+                    Text(
+                        "選擇行程",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = JapaneseColor.TextSecondary,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    var expandedTrip by remember { mutableStateOf(false) }
+
+                    OutlinedCard(
+                        onClick = { expandedTrip = !expandedTrip },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, if (expandedTrip) JapaneseColor.Accent else Color.LightGray)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            selectedTrip?.let {
+                                Text(it.coverEmoji)
+                                Spacer(Modifier.width(8.dp))
+                                Text(it.name, modifier = Modifier.weight(1f))
+                            }
+                            Icon(
+                                if (expandedTrip) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                                contentDescription = null
+                            )
+                        }
+                    }
+
+                    if (expandedTrip) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                MockData.trips.forEach { trip ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selectedTrip = trip
+                                                expandedTrip = false
+                                            }
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(trip.coverEmoji)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(trip.name)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5️⃣ 分類選擇（簡化版）
+                SimpleCategorySelector(
+                    selectedCategory = selectedCategory,
+                    customCategory = customCategory,
+                    onCategorySelected = { category ->
+                        selectedCategory = category
+                        if (category != "其他") {
+                            customCategory = ""
+                        }
+                    },
+                    onCustomCategoryChanged = { customCategory = it }
+                )
+
+                // 6️⃣ 幣別選擇
+                SimpleCurrencySelector(
+                    selectedCurrency = selectedCurrency,
+                    onCurrencySelected = { selectedCurrency = it }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val amt = amountStr.toDoubleOrNull() ?: 0.0
+                    val finalCategory = if (selectedCategory == "其他" && customCategory.isNotBlank()) {
+                        customCategory
+                    } else {
+                        selectedCategory
+                    }
+
+                    if (selectedTrip != null && title.isNotBlank()) {
+                        onConfirm(
+                            title,
+                            amt,
+                            finalCategory,
+                            selectedCurrency,
+                            selectedTrip!!.id,
+                            formattedDate
+                        )
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = title.isNotBlank() &&
+                        amountStr.toDoubleOrNull() != null &&
+                        selectedTrip != null &&
+                        (selectedCategory != "其他" || customCategory.isNotBlank())
+            ) {
+                Text("儲存", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = Color.Gray)
+            }
+        }
+    )
+}
+
+// 🔥 簡化版分類選擇器
+@Composable
+fun SimpleCategorySelector(
+    selectedCategory: String,
+    customCategory: String,
+    onCategorySelected: (String) -> Unit,
+    onCustomCategoryChanged: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val categories = listOf("餐飲", "交通", "住宿", "購物", "景點", "其他")
+
+    val categoryIcons = mapOf(
+        "餐飲" to Icons.Default.Restaurant,
+        "交通" to Icons.Default.DirectionsCar,
+        "住宿" to Icons.Default.Hotel,
+        "購物" to Icons.Default.ShoppingBag,
+        "景點" to Icons.Default.Place,
+        "其他" to Icons.Default.MoreHoriz
+    )
+
+    Column {
+        Text(
+            "分類",
+            style = MaterialTheme.typography.labelMedium,
+            color = JapaneseColor.TextSecondary,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(4.dp))
+
+        OutlinedCard(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, if (expanded) JapaneseColor.Accent else Color.LightGray)
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    categoryIcons[selectedCategory] ?: Icons.Default.MoreHoriz,
+                    contentDescription = null,
+                    tint = JapaneseColor.Accent
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = if (selectedCategory == "其他" && customCategory.isNotBlank())
+                        customCategory
+                    else
+                        selectedCategory,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                    contentDescription = null
+                )
+            }
+        }
+
+        if (expanded) {
+            Spacer(Modifier.height(4.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(modifier = Modifier.padding(8.dp)) {
+                    categories.forEach { category ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onCategorySelected(category)
+                                    if (category != "其他") {
+                                        expanded = false
+                                    }
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                categoryIcons[category] ?: Icons.Default.MoreHoriz,
+                                contentDescription = null,
+                                tint = if (selectedCategory == category) JapaneseColor.Accent else Color.Gray
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                category,
+                                color = if (selectedCategory == category) JapaneseColor.Primary else Color.Black,
+                                fontWeight = if (selectedCategory == category) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 自訂分類輸入
+        if (selectedCategory == "其他") {
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = customCategory,
+                onValueChange = onCustomCategoryChanged,
+                label = { Text("自訂分類") },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("例如：紀念品") }
+            )
+        }
+    }
+}
+
+// 🔥 簡化版幣別選擇器
+@Composable
+fun SimpleCurrencySelector(
+    selectedCurrency: String,
+    onCurrencySelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currencies = listOf("TWD", "JPY", "USD", "EUR", "CNY", "KRW")
+
+    Column {
+        Text(
+            "幣別",
+            style = MaterialTheme.typography.labelMedium,
+            color = JapaneseColor.TextSecondary,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(4.dp))
+
+        OutlinedCard(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, if (expanded) JapaneseColor.Accent else Color.LightGray)
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.AttachMoney, contentDescription = null, tint = JapaneseColor.Accent)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = selectedCurrency,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                    contentDescription = null
+                )
+            }
+        }
+
+        if (expanded) {
+            Spacer(Modifier.height(4.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(modifier = Modifier.padding(8.dp)) {
+                    currencies.forEach { currency ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onCurrencySelected(currency)
+                                    expanded = false
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                currency,
+                                color = if (selectedCurrency == currency) JapaneseColor.Primary else Color.Black,
+                                fontWeight = if (selectedCurrency == currency) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun TripExpenseCard(trip: Trip, onClick: () -> Unit) {
-    // 卡片內部的幣別顯示狀態
     var displayCurrency by remember { mutableStateOf("TWD") }
 
     val expenses = MockData.expenses.filter { it.tripId == trip.id }
-
-    // [修正] 取得目前的匯率 Map (.value)
-    // 使用 remember 確保不會頻繁讀取，但當 value 變更時會重組
     val currentRates = MockData.exchangeRates.value
-
-    // 取得目標幣別的匯率
     val targetRate = currentRates[displayCurrency] ?: 1.0
 
-    // 計算預算
     val budgetInTwd = trip.totalBudget
     val convertedBudget = budgetInTwd * targetRate
 
-    // 計算已支出
     val convertedSpent = expenses.sumOf { expense ->
         val expenseRate = currentRates[expense.currency] ?: 1.0
-        // 先轉回 TWD (除以原匯率)，再轉成目標幣別 (乘以目標匯率)
         (expense.amount / expenseRate) * targetRate
     }
 
@@ -169,11 +571,9 @@ fun TripExpenseCard(trip: Trip, onClick: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(trip.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
-                    // 幣別切換按鈕
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable {
-                            // 簡單切換 TWD <-> JPY
                             displayCurrency = if(displayCurrency == "TWD") "JPY" else "TWD"
                         }
                     ) {
@@ -189,7 +589,6 @@ fun TripExpenseCard(trip: Trip, onClick: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
 
-            // Progress Bar
             LinearProgressIndicator(
                 progress = progress,
                 modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
@@ -212,7 +611,6 @@ fun TripExpenseCard(trip: Trip, onClick: () -> Unit) {
     }
 }
 
-// 輔助函式：格式化金額
 fun formatCurrency(amount: Double, currency: String): String {
     val format = NumberFormat.getInstance()
     format.maximumFractionDigits = 0

@@ -82,8 +82,9 @@ fun TripExpenseDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     // --- Dialogs ---
     if (showAddDialog) {
         AddExpenseDialog(
+            tripId = trip.id,
             onDismiss = { showAddDialog = false },
-            onConfirm = { title, amount, category, currency, _ ->
+            onConfirm = { title, amount, category, currency, date ->
                 val newExpense = Expense(
                     id = UUID.randomUUID().toString(),
                     tripId = trip.id,
@@ -91,7 +92,7 @@ fun TripExpenseDetailScreen(tripId: String?, onBackClick: () -> Unit) {
                     amount = amount,
                     currency = currency,
                     category = category,
-                    date = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
+                    date = date
                 )
                 MockData.addExpense(newExpense)
                 showAddDialog = false
@@ -146,7 +147,7 @@ fun TripExpenseDetailScreen(tripId: String?, onBackClick: () -> Unit) {
                             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Info, null, tint = Color(0xFF006064))
                                 Spacer(Modifier.width(8.dp))
-                                Text("此項目由票券自動產生，請至「票券管理」進行修改。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF006064))
+                                Text("此項目由票券自動產生,請至「票券管理」進行修改。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF006064))
                             }
                         }
                     } else {
@@ -204,7 +205,7 @@ fun TripExpenseDetailScreen(tripId: String?, onBackClick: () -> Unit) {
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
-                containerColor = JapaneseColor.Accent, // 使用原本的金色/黃色 Accent
+                containerColor = JapaneseColor.Accent,
                 contentColor = Color.White
             ) {
                 Icon(Icons.Filled.Add, "Add")
@@ -323,7 +324,7 @@ fun TripExpenseDetailScreen(tripId: String?, onBackClick: () -> Unit) {
     }
 }
 
-// --- UI 元件：預算總覽卡 ---
+// --- UI 元件:預算總覽卡 ---
 @Composable
 fun BudgetSummaryCard(totalBudget: Double, totalSpent: Double, remaining: Double, currency: String) {
     Card(
@@ -357,7 +358,7 @@ fun BudgetSummaryCard(totalBudget: Double, totalSpent: Double, remaining: Double
                     Text(
                         formatMoney(totalSpent, currency),
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFD32F2F), // 警告紅
+                        color = Color(0xFFD32F2F),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -373,7 +374,7 @@ fun BudgetSummaryCard(totalBudget: Double, totalSpent: Double, remaining: Double
                 Text(
                     formatMoney(remaining, currency),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (remaining >= 0) JapaneseColor.Primary else Color(0xFFD32F2F), // 剩餘用主色(藍)
+                    color = if (remaining >= 0) JapaneseColor.Primary else Color(0xFFD32F2F),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -381,7 +382,7 @@ fun BudgetSummaryCard(totalBudget: Double, totalSpent: Double, remaining: Double
     }
 }
 
-// --- UI 元件：互動式圓餅圖 ---
+// --- UI 元件:互動式圓餅圖 ---
 @Composable
 fun InteractivePieChart(
     slices: List<CategorySlice>,
@@ -468,7 +469,7 @@ fun InteractivePieChart(
     }
 }
 
-// --- UI 元件：每日花費卡 ---
+// --- UI 元件:每日花費卡 ---
 @Composable
 fun DayExpenseCard(
     date: String,
@@ -488,7 +489,7 @@ fun DayExpenseCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text(date, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.TextPrimary)
-                    Text("當日：${formatMoney(dayTotal, displayCurrency)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD32F2F))
+                    Text("當日:${formatMoney(dayTotal, displayCurrency)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD32F2F))
                 }
                 if (remainingAfterDay != null) {
                     Column(horizontalAlignment = Alignment.End) {
@@ -524,22 +525,74 @@ fun DayExpenseCard(
     }
 }
 
-// --- 編輯 Dialog ---
+// --- ✅ 新增 Dialog (含日期選擇器) ---
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditExpenseDialog(expense: Expense, onDismiss: () -> Unit, onConfirm: (Expense) -> Unit) {
-    var title by remember { mutableStateOf(expense.title) }
-    var amountStr by remember { mutableStateOf(expense.amount.toString()) }
-    var selectedCategory by remember { mutableStateOf(expense.category) }
-    var selectedCurrency by remember { mutableStateOf(expense.currency) }
+fun AddExpenseDialog(
+    tripId: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, Double, String, String, String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var amountStr by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("餐飲") }
+    var selectedCurrency by remember { mutableStateOf("TWD") }
     val categories = listOf("餐飲", "住宿", "交通", "購物", "景點", "其他")
     val allCurrencies = MockData.exchangeRates.value.keys.toList().sorted()
 
+    // ✅ 日期選擇器狀態
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = System.currentTimeMillis()
+    )
+    val formattedDate = datePickerState.selectedDateMillis?.let {
+        SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(it))
+    } ?: SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
+
+    // ✅ 日期選擇器 Dialog
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("確定", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("取消", color = JapaneseColor.TextSecondary)
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("編輯記帳", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
+        title = { Text("新增記帳", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
         text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // ✅ 日期選擇欄位
+                Text("日期", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
+                OutlinedCard(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.outlinedCardColors(containerColor = JapaneseColor.Surface)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null, tint = JapaneseColor.Primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(formattedDate, color = JapaneseColor.TextPrimary)
+                    }
+                }
+
                 OutlinedTextField(
                     amountStr,
                     { if (it.all { c -> c.isDigit() || c == '.' }) amountStr = it },
@@ -568,7 +621,118 @@ fun EditExpenseDialog(expense: Expense, onDismiss: () -> Unit, onConfirm: (Expen
                 onClick = {
                     val amt = amountStr.toDoubleOrNull()
                     if (title.isNotEmpty() && amt != null) {
-                        onConfirm(expense.copy(title = title, amount = amt, category = selectedCategory, currency = selectedCurrency))
+                        onConfirm(title, amt, selectedCategory, selectedCurrency, formattedDate)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
+            ) { Text("新增") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("取消", color = JapaneseColor.TextSecondary) } },
+        containerColor = JapaneseColor.Surface
+    )
+}
+
+// --- ✅ 編輯 Dialog (含日期選擇器) ---
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun EditExpenseDialog(expense: Expense, onDismiss: () -> Unit, onConfirm: (Expense) -> Unit) {
+    var title by remember { mutableStateOf(expense.title) }
+    var amountStr by remember { mutableStateOf(expense.amount.toString()) }
+    var selectedCategory by remember { mutableStateOf(expense.category) }
+    var selectedCurrency by remember { mutableStateOf(expense.currency) }
+    val categories = listOf("餐飲", "住宿", "交通", "購物", "景點", "其他")
+    val allCurrencies = MockData.exchangeRates.value.keys.toList().sorted()
+
+    // ✅ 日期選擇器狀態
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = try {
+            SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).parse(expense.date)?.time
+        } catch (e: Exception) {
+            System.currentTimeMillis()
+        }
+    )
+    val formattedDate = datePickerState.selectedDateMillis?.let {
+        SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(it))
+    } ?: expense.date
+
+    // ✅ 日期選擇器 Dialog
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("確定", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("取消", color = JapaneseColor.TextSecondary)
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("編輯記帳", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
+        text = {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+                // ✅ 日期選擇欄位
+                Text("日期", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
+                OutlinedCard(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.outlinedCardColors(containerColor = JapaneseColor.Surface)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null, tint = JapaneseColor.Primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(formattedDate, color = JapaneseColor.TextPrimary)
+                    }
+                }
+
+                OutlinedTextField(
+                    amountStr,
+                    { if (it.all { c -> c.isDigit() || c == '.' }) amountStr = it },
+                    label = { Text("金額") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary)
+                )
+                CurrencySelector("幣別", selectedCurrency, { selectedCurrency = it }, allCurrencies, MockData.favoriteCurrencies)
+                OutlinedTextField(title, { title = it }, label = { Text("項目名稱") }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary))
+                Text("類別", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categories.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = JapaneseColor.Primary.copy(alpha = 0.1f), selectedLabelColor = JapaneseColor.Primary)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val amt = amountStr.toDoubleOrNull()
+                    if (title.isNotEmpty() && amt != null) {
+                        onConfirm(expense.copy(
+                            title = title,
+                            amount = amt,
+                            category = selectedCategory,
+                            currency = selectedCurrency,
+                            date = formattedDate
+                        ))
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
@@ -588,7 +752,6 @@ fun formatMoney(amount: Double, currency: String): String {
 
 fun buildSlices(items: List<ConvertedExpense>): List<CategorySlice> {
     val byCategory = items.groupBy { it.original.category.ifBlank { "其他" } }
-    // 使用 Theme.kt 定義的顏色
     val palette = JapaneseColor.ChartColors
     return byCategory.entries.mapIndexed { index, entry ->
         CategorySlice(
