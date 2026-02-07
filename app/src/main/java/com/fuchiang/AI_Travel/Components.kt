@@ -119,229 +119,59 @@ fun CurrencySelector(
     var expanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    // ✅ 根據搜尋過濾幣別
     val filteredCurrencies = remember(searchQuery, allCurrencies) {
-        if (searchQuery.isBlank()) {
-            allCurrencies
-        } else {
-            allCurrencies.filter { currency ->
-                currency.contains(searchQuery, ignoreCase = true)
-            }
-        }
+        if (searchQuery.isBlank()) allCurrencies else allCurrencies.filter { it.contains(searchQuery, ignoreCase = true) }
     }
 
-    // ✅ 使用 Box + clickable 來觸發 Dialog
     Box {
         OutlinedTextField(
             value = selectedCurrency,
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            trailingIcon = {
-                Icon(
-                    if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                    contentDescription = null
-                )
-            },
+            trailingIcon = { Icon(if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown, null) },
             modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = JapaneseColor.Primary,
-                unfocusedBorderColor = Color.LightGray
-            )
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary, unfocusedBorderColor = Color.LightGray)
         )
-
-        // ✅ 透明的可點擊層
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clickable { expanded = true }
-        )
+        Box(modifier = Modifier.matchParentSize().clickable { expanded = true })
     }
 
-    // ✅ Dialog
     if (expanded) {
-        Dialog(
-            onDismissRequest = {
-                expanded = false
-                searchQuery = ""
-            },
-            properties = DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = true,
-                usePlatformDefaultWidth = false
-            )
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.9f)
-                    .heightIn(max = 600.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                tonalElevation = 8.dp
-            ) {
+        Dialog(onDismissRequest = { expanded = false; searchQuery = "" }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(modifier = Modifier.fillMaxWidth(0.9f).heightIn(max = 600.dp), shape = RoundedCornerShape(16.dp), color = Color.White, tonalElevation = 8.dp) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // ✅ 標題欄
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "選擇幣別",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = JapaneseColor.Primary
-                        )
-                        IconButton(
-                            onClick = {
-                                expanded = false
-                                searchQuery = ""
-                            }
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = "關閉")
-                        }
+                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("選擇幣別", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
+                        IconButton(onClick = { expanded = false; searchQuery = "" }) { Icon(Icons.Default.Close, null) }
                     }
-
                     HorizontalDivider()
-
-                    // ✅ 搜尋欄位
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = { Text("搜尋幣別...") },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null)
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "清除")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = JapaneseColor.Primary,
-                            unfocusedBorderColor = Color.LightGray
-                        )
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        singleLine = true
                     )
-
-                    // ✅ 幣別列表
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false),
-                        contentPadding = PaddingValues(bottom = 8.dp)
-                    ) {
-                        // 常用幣別區塊
+                    LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 8.dp)) {
                         if (searchQuery.isBlank() && quickCurrencies.isNotEmpty()) {
-                            item {
-                                Text(
-                                    "常用幣別 (長按移除)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.Gray,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(
-                                        horizontal = 16.dp,
-                                        vertical = 8.dp
-                                    )
-                                )
-                            }
-
+                            item { Text("常用幣別 (長按移除)", style = MaterialTheme.typography.labelMedium, color = Color.Gray, modifier = Modifier.padding(16.dp, 8.dp)) }
                             items(
                                 items = quickCurrencies,
-                                key = { it }
+                                // ✅ 修正：加上 "fav_" 前綴確保 Key 唯一
+                                key = { "fav_$it" }
                             ) { currency ->
-                                CurrencyItem(
-                                    currency = currency,
-                                    isSelected = currency == selectedCurrency,
-                                    isFavorite = true,
-                                    onClick = {
-                                        onCurrencySelected(currency)
-                                        expanded = false
-                                        searchQuery = ""
-                                    },
-                                    onLongClick = {
-                                        quickCurrencies.remove(currency)
-                                    }
-                                )
+                                CurrencyItem(currency, currency == selectedCurrency, true, { onCurrencySelected(currency); expanded = false }, { quickCurrencies.remove(currency) })
                             }
-
-                            item {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                )
-                                Text(
-                                    "所有幣別 (長按加入常用)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.Gray,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(
-                                        horizontal = 16.dp,
-                                        vertical = 8.dp
-                                    )
-                                )
-                            }
+                            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)); Text("所有幣別 (長按加入常用)", style = MaterialTheme.typography.labelMedium, color = Color.Gray, modifier = Modifier.padding(16.dp, 8.dp)) }
                         }
-
-                        // 所有幣別
-                        if (filteredCurrencies.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Icon(
-                                            Icons.Default.SearchOff,
-                                            contentDescription = null,
-                                            tint = Color.Gray,
-                                            modifier = Modifier.size(48.dp)
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            "找不到匹配的幣別",
-                                            color = Color.Gray
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            items(
-                                items = filteredCurrencies,
-                                key = { it }
-                            ) { currency ->
-                                val isFavorite = quickCurrencies.contains(currency)
-
-                                CurrencyItem(
-                                    currency = currency,
-                                    isSelected = currency == selectedCurrency,
-                                    isFavorite = isFavorite,
-                                    onClick = {
-                                        onCurrencySelected(currency)
-                                        expanded = false
-                                        searchQuery = ""
-                                    },
-                                    onLongClick = {
-                                        if (isFavorite) {
-                                            quickCurrencies.remove(currency)
-                                        } else {
-                                            if (!quickCurrencies.contains(currency)) {
-                                                quickCurrencies.add(0, currency)
-                                            }
-                                        }
-                                    }
-                                )
-                            }
+                        items(
+                            items = filteredCurrencies,
+                            // ✅ 修正：加上 "all_" 前綴確保 Key 唯一
+                            key = { "all_$it" }
+                        ) { currency ->
+                            val isFavorite = quickCurrencies.contains(currency)
+                            CurrencyItem(currency, currency == selectedCurrency, isFavorite, { onCurrencySelected(currency); expanded = false }, { if (isFavorite) quickCurrencies.remove(currency) else if (!quickCurrencies.contains(currency)) quickCurrencies.add(0, currency) })
                         }
                     }
                 }
