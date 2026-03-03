@@ -20,6 +20,7 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 # gRPC
+-printmapping mapping.txt
 -keep class io.grpc.** { *; }
 -dontwarn io.grpc.**
 -keepclassmembers class io.grpc.** { *; }
@@ -71,3 +72,11 @@
 -dontwarn org.apache.http.**
 -dontwarn android.net.http.AndroidHttpClient
 -keep class org.apache.http.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+-keep class com.google.android.gms.common.** { *; }
+# ✅ 保護所有 data class（包含根套件）
+-keep class com.fuchiang.AI_Travel.** { *; }
+-keepclassmembers class com.fuchiang.AI_Travel.** {
+    public <init>();
+    <fields>;
+}

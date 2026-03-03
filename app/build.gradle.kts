@@ -45,8 +45,8 @@ android {
         applicationId = "com.fuchiang.AI_Travel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0"
+        versionCode = 12
+        versionName = "10.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
 
@@ -61,6 +61,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            ndk.debugSymbolLevel = "FULL"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -107,12 +109,7 @@ android {
             )
         }
     }
-    buildTypes {
-        getByName("release") {
-            // 加入這一行，打包時會自動包含偵錯符號
-            ndk.debugSymbolLevel = "FULL"
-        }
-    }
+
     useLibrary("org.apache.http.legacy")
     lint {
         // 即使發現錯誤也繼續編譯，不要中斷 Release 打包
@@ -122,6 +119,7 @@ android {
         // 建議也關閉 Release 階段的 Lint 檢查以加速打包
         checkReleaseBuilds = false
     }
+
 }
 
 dependencies {
@@ -220,9 +218,4 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
-
-
-
-
-
 }

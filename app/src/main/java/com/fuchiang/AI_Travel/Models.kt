@@ -1,11 +1,12 @@
 package com.fuchiang.AI_Travel
 
+import androidx.annotation.Keep
 import androidx.compose.ui.graphics.vector.ImageVector
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-
+@Keep
 data class Trip(
     val id: String = "",
     val name: String = "",
@@ -14,7 +15,7 @@ data class Trip(
     val destination: String = "",
     val coverEmoji: String = "✈️",
     val totalBudget: Double = 0.0,
-    val customCoverUrl: String? = null // 自訂封面 (無值則抓 Google)
+    val customCoverUrl: String? = "" // 自訂封面 (無值則抓 Google)
 ) {
     fun getStartDate(): Date? {
         return try {
@@ -26,7 +27,7 @@ data class Trip(
         }
     }
 }
-
+@Keep
 data class Ticket(
     val id: String = "",
     val tripId: String = "",
@@ -41,7 +42,7 @@ data class Ticket(
 )
 
 enum class TicketType { FLIGHT, TRAIN, BUS }
-
+@Keep
 data class Expense(
     val id: String = "",
     val tripId: String = "",
@@ -55,6 +56,7 @@ data class Expense(
 // ===== 1. TripEvent 數據類別修改 =====
 // 移除 customPhotoUrl（舊系統），只使用 photoUrls（新系統）
 // 確保 TripEvent 的定義是：
+@Keep
 data class TripEvent(
     val id: String = "",
     val tripId: String = "",
@@ -81,7 +83,7 @@ enum class EventType {
     REST,       // 休息
     OTHER       // 其他
 }
-
+@Keep
 data class Place(
     val id: String = "",
     val name: String = "",
@@ -94,7 +96,7 @@ data class Place(
 )
 
 enum class PlaceType { RESTAURANT, ATTRACTION }
-
+@Keep
 data class WeatherInfo(
     val location: String,
     val temp: Int,
@@ -102,13 +104,13 @@ data class WeatherInfo(
     val icon: ImageVector,
     val description: String
 )
-
+@Keep
 data class PackingItem(
     val id: String = UUID.randomUUID().toString(),
     var name: String = "",
     var isChecked: Boolean = false
 )
-
+@Keep
 data class UserProfile(
     var name: String = "Traveler",
     var email: String = "",
@@ -126,39 +128,43 @@ enum class PhotoSource {
 
 // ✅ [新增] 相簿顯示用的資料物件
 // ===== 3. PhotoItem 數據類別修改 =====
+@Keep
 data class PhotoItem(
-    val url: String,
-    val source: PhotoSource,
-    val id: String,  // Firestore 文件 ID 或活動 ID
-    val title: String,
-    val galleryDocId: String? = null  // ✅ 新增：追蹤 gallery collection 中的文件 ID
+    val url: String = "",
+    val source: PhotoSource = PhotoSource.GALLERY,
+    val id: String = "",
+    val title: String = "",
+    val galleryDocId: String? = null
 )
 
 // ✅ [新增] 儲存於 Firestore "gallery" 集合的物件
+@Keep
 data class GalleryDoc(
     val id: String = "",
     val url: String = "",
     val date: Long = System.currentTimeMillis()
 )
+@Keep
 data class AIItinerary(
-    val tripName: String,
-    val description: String,
-    val dailyPlans: List<AIDailyPlan>
+    val tripName: String = "",
+    val description: String = "",
+    val dailyPlans: List<AIDailyPlan> = emptyList()
 )
-
+@Keep
 data class AIDailyPlan(
-    val day: Int,
-    val events: List<AIEvent>
+    val day: Int = 0,
+    val events: List<AIEvent> = emptyList()
 )
-
+@Keep
 data class AIEvent(
-    val time: String,
-    val title: String,
-    val description: String,
-    val type: String
+    val time: String = "",
+    val title: String = "",
+    val description: String = "",
+    val type: String = ""
 )
 
 // ✅ 修正：確保所有屬性都有預設值，以產生無參數建構子
+@Keep
 data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
     val content: String = "",
