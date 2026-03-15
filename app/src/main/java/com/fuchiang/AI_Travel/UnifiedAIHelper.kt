@@ -34,6 +34,13 @@ object UnifiedAIHelper {
     }
 
     // 6. 聊天
+    suspend fun chatWithTripContext(
+        history: List<ChatMessage>,
+        userMessage: String,
+        trip: Trip,
+        events: List<TripEvent>
+    ): String = GeminiHelper.chatWithTripContext(history, userMessage, trip, events)
+
     suspend fun chat(history: List<ChatMessage>, userMessage: String): String {
         // OpenAI 暫時只實作單次對話，完整歷史需自行擴充
         return if (MockData.selectedAIModel.value == "GPT-4o") "OpenAI Chat 尚未完整實作"

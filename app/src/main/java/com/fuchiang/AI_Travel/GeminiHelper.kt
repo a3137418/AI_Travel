@@ -239,6 +239,84 @@ object GeminiHelper {
         }
     }
 
+    // ===== 行程顧問模式：帶入行程內容的對話 =====
+    suspend fun chatWithTripContext(
+        history: List<ChatMessage>,
+        userMessage: String,
+        trip: Trip,
+        events: List<TripEvent>
+    ): String {
+        return withContext(Dispatchers.IO) {
+            try {
+                val historyPrompt = history.takeLast(10).joinToString("\n") { msg ->
+                    if (msg.fromUser) "User: ${msg.content}" else "AI: ${msg.content}"
+                }
+
+                val eventsByDay = events.groupBy { it.day }.toSortedMap()
+                val tripContext = buildString {
+                    appendLine("行程名稱：${trip.name}")
+                    appendLine("目的地：${trip.destination}")
+                    appendLine("日期：${trip.dateRange}，共 ${trip.days} 天")
+                    appendLine()
+                    if (eventsByDay.isEmpty()) {
+                        appendLine("（此行程尚無任何活動安排）")
+                    } else {
+                        eventsByDay.forEach { (day, dayEvents) ->
+                            appendLine("DAY $day：")
+                            dayEvents.sortedBy { it.time }.forEach { ev ->
+                                appendLine("  [${ev.id}] ${ev.time} - ${ev.title}（${ev.type}）：${ev.description}")
+                            }
+                        }
+                    }
+                }
+
+                val prompt = """
+                    你是一位專業 AI 旅遊顧問，協助使用者調整現有旅遊行程。
+
+                    【當前行程】
+                    $tripContext
+
+                    【對話歷史】
+                    $historyPrompt
+
+                    User: $userMessage
+
+                    請用繁體中文回覆，適當使用 Emoji 增加親切感。
+
+                    若使用者要求修改行程（新增、修改、刪除活動），請在回覆正文之後，附上以下格式的 JSON 區塊：
+                    ```json
+                    {
+                      "has_changes": true,
+                      "changes": [
+                        {
+                          "action": "add",
+                          "event_id": "",
+                          "day": 1,
+                          "time": "14:00",
+                          "title": "活動名稱",
+                          "description": "活動說明",
+                          "type": "ATTRACTION"
+                        }
+                      ]
+                    }
+                    ```
+                    action 只能填 add / update / remove。
+                    update 和 remove 時，event_id 必須填寫上面行程中括號內的 ID。
+                    type 只能用：ATTRACTION / FOOD / TRANSPORT / HOTEL / SHOPPING / ACTIVITY / REST / OTHER。
+                    若不需要修改行程，請勿輸出 JSON 區塊。
+
+                    AI:
+                """.trimIndent()
+
+                val response = getTextModel().generateContent(prompt)
+                response.text?.trim() ?: "抱歉，目前無法回應，請稍後再試。"
+            } catch (e: Exception) {
+                Log.e("Gemini", "chatWithTripContext Error: ${e.message}")
+                "連線錯誤，請檢查網路或 API Key。"
+            }
+        }
+    }
+
     // ✅ [新增] 聊天功能 (支援上下文)
     suspend fun chat(history: List<ChatMessage>, userMessage: String): String {
         return withContext(Dispatchers.IO) {
