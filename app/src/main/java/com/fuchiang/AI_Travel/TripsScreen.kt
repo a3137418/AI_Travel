@@ -55,13 +55,15 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
     var editingTrip by remember { mutableStateOf<Trip?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
-    val tabs = listOf("列表模式", "月曆模式")
+    val tabs = listOf("列表模式", "月曆模式", "歷史紀錄")
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
 
     val filteredTrips = MockData.trips.filter {
-        it.name.contains(searchQuery, ignoreCase = true) ||
-                it.destination.contains(searchQuery, ignoreCase = true)
+        !it.isArchived &&
+        (it.name.contains(searchQuery, ignoreCase = true) ||
+                it.destination.contains(searchQuery, ignoreCase = true))
     }
+    val archivedTrips = MockData.trips.filter { it.isArchived }
 
     // 顯示新增/編輯 Dialog
     if (showFormDialog) {
@@ -122,88 +124,124 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                 }
             }
 
-            if (selectedTab == 0) {
-                // --- 列表模式 ---
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = 88.dp, top = 16.dp, start = 16.dp, end = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        OutlinedTextField(
-                            value = searchQuery, onValueChange = { searchQuery = it },
-                            placeholder = { Text("搜尋行程...") },
-                            leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(24.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White
+            when (selectedTab) {
+                0 -> {
+                    // --- 列表模式 ---
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 88.dp, top = 16.dp, start = 16.dp, end = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            OutlinedTextField(
+                                value = searchQuery, onValueChange = { searchQuery = it },
+                                placeholder = { Text("搜尋行程...") },
+                                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(24.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                )
                             )
-                        )
-                    }
+                        }
 
-                    items(filteredTrips) { trip ->
-                        TripItem(
-                            trip = trip,
-                            onClick = { onTripClick(trip.id) },
-                            onEditClick = {
-                                editingTrip = trip
-                                showFormDialog = true
-                            }
-                        )
+                        items(filteredTrips) { trip ->
+                            TripItem(
+                                trip = trip,
+                                onClick = { onTripClick(trip.id) },
+                                onEditClick = {
+                                    editingTrip = trip
+                                    showFormDialog = true
+                                },
+                                onArchiveClick = { MockData.archiveTrip(trip.id) },
+                                onShareClick = {
+                                    if (trip.isShared) MockData.unshareTrip(trip.id)
+                                    else MockData.shareTrip(trip)
+                                }
+                            )
+                        }
                     }
                 }
-            } else {
-                // --- 月曆模式 ---
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    SimpleCalendar(
-                        yearMonth = currentMonth,
-                        onPreviousMonth = { currentMonth = currentMonth.minusMonths(1) },
-                        onNextMonth = { currentMonth = currentMonth.plusMonths(1) }
-                    ) { date ->
-                        val hasTrip = MockData.trips.any { trip ->
+                1 -> {
+                    // --- 月曆模式 ---
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        SimpleCalendar(
+                            yearMonth = currentMonth,
+                            onPreviousMonth = { currentMonth = currentMonth.minusMonths(1) },
+                            onNextMonth = { currentMonth = currentMonth.plusMonths(1) }
+                        ) { date ->
+                            val hasTrip = MockData.trips.filter { !it.isArchived }.any { trip ->
+                                val start = trip.getStartDate()
+                                if (start != null) {
+                                    val startDate = start.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                                    val endDate = startDate.plusDays(trip.days.toLong())
+                                    !date.isBefore(startDate) && !date.isAfter(endDate)
+                                } else false
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = date.dayOfMonth.toString(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (date == LocalDate.now()) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (date == LocalDate.now()) JapaneseColor.Accent else Color.Unspecified
+                                )
+                                if (hasTrip) {
+                                    Box(Modifier.size(6.dp).background(JapaneseColor.Primary, CircleShape))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text("本月行程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                        val tripsInMonth = MockData.trips.filter { trip ->
+                            if (trip.isArchived) return@filter false
                             val start = trip.getStartDate()
                             if (start != null) {
                                 val startDate = start.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                                val endDate = startDate.plusDays(trip.days.toLong())
-                                !date.isBefore(startDate) && !date.isAfter(endDate)
+                                YearMonth.from(startDate) == currentMonth
                             } else false
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (date == LocalDate.now()) FontWeight.Bold else FontWeight.Normal,
-                                color = if (date == LocalDate.now()) JapaneseColor.Accent else Color.Unspecified
-                            )
-                            if (hasTrip) {
-                                Box(Modifier.size(6.dp).background(JapaneseColor.Primary, CircleShape))
+
+                        if (tripsInMonth.isEmpty()) {
+                            Text("本月無出發行程", color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
+                        } else {
+                            tripsInMonth.forEach { trip ->
+                                TripItem(trip, onClick = { onTripClick(trip.id) })
+                            }
+                        }
+                        Spacer(Modifier.height(80.dp))
+                    }
+                }
+                else -> {
+                    // --- 歷史紀錄 ---
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 88.dp, top = 16.dp, start = 16.dp, end = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (archivedTrips.isEmpty()) {
+                            item {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(top = 48.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("尚無歷史行程", color = Color.Gray)
+                                }
+                            }
+                        } else {
+                            items(archivedTrips) { trip ->
+                                TripItem(
+                                    trip = trip,
+                                    onClick = { onTripClick(trip.id) },
+                                    onArchiveClick = { MockData.unarchiveTrip(trip.id) },
+                                    isHistoryMode = true
+                                )
                             }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
-                    Text("本月行程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
-                    val tripsInMonth = MockData.trips.filter { trip ->
-                        val start = trip.getStartDate()
-                        if (start != null) {
-                            val startDate = start.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                            YearMonth.from(startDate) == currentMonth
-                        } else false
-                    }
-
-                    if (tripsInMonth.isEmpty()) {
-                        Text("本月無出發行程", color = Color.Gray, modifier = Modifier.padding(top = 8.dp))
-                    } else {
-                        tripsInMonth.forEach { trip ->
-                            TripItem(trip, onClick = { onTripClick(trip.id) })
-                        }
-                    }
-                    Spacer(Modifier.height(80.dp))
                 }
             }
         }
@@ -440,7 +478,10 @@ fun TripFormDialog(
 fun TripItem(
     trip: Trip,
     onClick: () -> Unit,
-    onEditClick: () -> Unit = {}
+    onEditClick: () -> Unit = {},
+    onArchiveClick: (() -> Unit)? = null,
+    onShareClick: (() -> Unit)? = null,
+    isHistoryMode: Boolean = false
 ) {
     JapaneseCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -482,8 +523,31 @@ fun TripItem(
                 }
             }
 
-            IconButton(onClick = onEditClick) {
-                Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = Color.Gray)
+            if (isHistoryMode) {
+                // 歷史模式：顯示恢復按鈕
+                onArchiveClick?.let {
+                    IconButton(onClick = it) {
+                        Icon(Icons.Outlined.Unarchive, contentDescription = "恢復", tint = JapaneseColor.Primary)
+                    }
+                }
+            } else {
+                // 一般模式：編輯、分享、封存按鈕
+                onShareClick?.let {
+                    IconButton(onClick = it) {
+                        if (trip.isShared)
+                            Icon(Icons.Filled.Share, contentDescription = "取消分享", tint = JapaneseColor.Accent)
+                        else
+                            Icon(Icons.Outlined.Share, contentDescription = "分享", tint = Color.Gray)
+                    }
+                }
+                IconButton(onClick = onEditClick) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = Color.Gray)
+                }
+                onArchiveClick?.let {
+                    IconButton(onClick = it) {
+                        Icon(Icons.Outlined.Archive, contentDescription = "封存", tint = Color.Gray)
+                    }
+                }
             }
         }
     }

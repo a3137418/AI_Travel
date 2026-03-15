@@ -15,7 +15,9 @@ data class Trip(
     val destination: String = "",
     val coverEmoji: String = "✈️",
     val totalBudget: Double = 0.0,
-    val customCoverUrl: String? = "" // 自訂封面 (無值則抓 Google)
+    val customCoverUrl: String? = "", // 自訂封面 (無值則抓 Google)
+    val isArchived: Boolean = false,  // 歷史封存
+    val isShared: Boolean = false     // 已分享至排行榜
 ) {
     fun getStartDate(): Date? {
         return try {
@@ -38,7 +40,8 @@ data class Ticket(
     val isExpired: Boolean = false,
     val seat: String = "尚未劃位",
     val price: Double = 0.0,
-    val currency: String = "TWD"
+    val currency: String = "TWD",
+    val isArchived: Boolean = false   // 歷史封存
 )
 
 enum class TicketType { FLIGHT, TRAIN, BUS }
@@ -50,7 +53,8 @@ data class Expense(
     val amount: Double = 0.0,
     val currency: String = "TWD",
     val category: String = "其他",
-    val date: String = ""
+    val date: String = "",
+    val isArchived: Boolean = false   // 歷史封存
 )
 
 // ===== 1. TripEvent 數據類別修改 =====
@@ -172,3 +176,44 @@ data class ChatMessage(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+// ===== Feature 2: 行程分享排行榜 =====
+@Keep
+data class SharedTrip(
+    val id: String = "",
+    val tripName: String = "",
+    val destination: String = "",
+    val days: Int = 0,
+    val dateRange: String = "",
+    val coverEmoji: String = "✈️",
+    val customCoverUrl: String? = null,
+    val sharedByName: String = "",
+    val sharedByUid: String = "",
+    val sharedAt: Long = 0L,
+    val copyCount: Int = 0,
+    val events: List<TripEvent> = emptyList()  // 每日行程活動內容
+)
+
+// ===== Feature 3: 智慧發票掃描 =====
+data class ScannedReceiptData(
+    val title: String = "",
+    val amount: Double = 0.0,
+    val currency: String = "TWD",
+    val category: String = "其他",
+    val date: String = ""
+)
+
+// ===== Feature: 發票 OCR 辨識 =====
+data class InvoiceItem(
+    val name: String = "",
+    val price: Double = 0.0,
+    val quantity: Int = 1
+)
+
+data class InvoiceResult(
+    val storeName: String = "",
+    val date: String = "",
+    val totalAmount: Double = 0.0,
+    val currency: String = "TWD",
+    val items: List<InvoiceItem> = emptyList(),
+    val taxAmount: Double = 0.0
+)

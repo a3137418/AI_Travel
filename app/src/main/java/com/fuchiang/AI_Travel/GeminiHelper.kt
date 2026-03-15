@@ -1,7 +1,9 @@
 package com.fuchiang.AI_Travel
 
+import android.graphics.Bitmap
 import android.util.Log
 import com.google.ai.client.generativeai.GenerativeModel
+import com.google.ai.client.generativeai.type.content
 import com.google.ai.client.generativeai.type.generationConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -187,6 +189,56 @@ object GeminiHelper {
             }
         }
     }
+    // ===== Feature 3: 智慧發票掃描 =====
+    suspend fun scanReceipt(bitmap: Bitmap): ScannedReceiptData? {
+        return withContext(Dispatchers.IO) {
+            try {
+                // 壓縮至最大 1024px，降低傳輸量以加快辨識速度
+                val maxSize = 1024
+                val resized = if (bitmap.width > maxSize || bitmap.height > maxSize) {
+                    val scale = minOf(maxSize.toFloat() / bitmap.width, maxSize.toFloat() / bitmap.height)
+                    android.graphics.Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt(),
+                        (bitmap.height * scale).toInt(),
+                        true
+                    )
+                } else bitmap
+
+                val prompt = """
+                    請分析這張發票或收據圖片，並以 JSON 格式回傳以下資訊：
+                    {
+                      "title": "商店名稱或消費品項",
+                      "amount": 金額數字(不含貨幣符號),
+                      "currency": "貨幣代碼(TWD/JPY/USD/KRW/EUR/CNY)",
+                      "category": "消費類別(餐飲/交通/購物/住宿/景點/其他)",
+                      "date": "日期(yyyy/MM/dd格式，若無法辨識則留空)"
+                    }
+                    若無法辨識金額，amount 請填 0。
+                """.trimIndent()
+
+                val response = getJsonModel().generateContent(
+                    content {
+                        image(resized)
+                        text(prompt)
+                    }
+                )
+                val jsonString = response.text ?: return@withContext null
+                val obj = JSONObject(jsonString)
+                ScannedReceiptData(
+                    title = obj.optString("title", ""),
+                    amount = obj.optDouble("amount", 0.0),
+                    currency = obj.optString("currency", "TWD"),
+                    category = obj.optString("category", "其他"),
+                    date = obj.optString("date", "")
+                )
+            } catch (e: Exception) {
+                Log.e("Gemini", "scanReceipt Error: ${e.message}")
+                null
+            }
+        }
+    }
+
     // ✅ [新增] 聊天功能 (支援上下文)
     suspend fun chat(history: List<ChatMessage>, userMessage: String): String {
         return withContext(Dispatchers.IO) {

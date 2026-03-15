@@ -52,10 +52,10 @@ fun TicketsScreen() {
     val allTickets = MockData.tickets
     val filteredTickets by remember(allTickets.size, filterState, allTickets) {
         derivedStateOf {
-            if (filterState == "upcoming") {
-                allTickets.filter { !it.isExpired }
-            } else {
-                allTickets
+            when (filterState) {
+                "upcoming" -> allTickets.filter { !it.isExpired && !it.isArchived }
+                "archived" -> allTickets.filter { it.isArchived }
+                else -> allTickets.filter { !it.isArchived }
             }
         }
     }
@@ -135,7 +135,14 @@ fun TicketsScreen() {
                 FilterChip(
                     selected = filterState == "all",
                     onClick = { filterState = "all" },
-                    label = { Text("全部歷史") }
+                    label = { Text("全部票券") }
+                )
+                Spacer(Modifier.width(8.dp))
+                FilterChip(
+                    selected = filterState == "archived",
+                    onClick = { filterState = "archived" },
+                    label = { Text("歷史封存") },
+                    leadingIcon = if (filterState == "archived") { { Icon(Icons.Filled.Archive, null) } } else null
                 )
             }
 
@@ -168,6 +175,10 @@ fun TicketsScreen() {
                             onDelete = {
                                 MockData.tickets.remove(ticket)
                                 MockData.deleteTicket(ticket.id)
+                            },
+                            onArchive = {
+                                if (ticket.isArchived) MockData.unarchiveTicket(ticket.id)
+                                else MockData.archiveTicket(ticket.id)
                             }
                         )
                     }
@@ -619,9 +630,9 @@ fun AddTicketDialog(
 
 // TicketItem (支援編輯、刪除、查詢)
 @Composable
-fun TicketItem(ticket: Ticket, onClick: () -> Unit, onDelete: () -> Unit, onQueryFlight: ((String) -> Unit)? = null) {
+fun TicketItem(ticket: Ticket, onClick: () -> Unit, onDelete: () -> Unit, onQueryFlight: ((String) -> Unit)? = null, onArchive: (() -> Unit)? = null) {
     val icon = when(ticket.type) { TicketType.FLIGHT -> Icons.Filled.Flight; TicketType.TRAIN -> Icons.Filled.Train; TicketType.BUS -> Icons.Filled.DirectionsBus }
-    val color = if(ticket.isExpired) Color.Gray else JapaneseColor.Primary
+    val color = if(ticket.isExpired || ticket.isArchived) Color.Gray else JapaneseColor.Primary
 
     JapaneseCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.Top) {
@@ -629,11 +640,23 @@ fun TicketItem(ticket: Ticket, onClick: () -> Unit, onDelete: () -> Unit, onQuer
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text(ticket.route, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if(ticket.isExpired) Color.Gray else Color.Black)
+                    Text(ticket.route, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if(ticket.isExpired || ticket.isArchived) Color.Gray else Color.Black)
 
-                    // 刪除按鈕
-                    IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = Color.Gray)
+                    Row {
+                        // 封存/恢復按鈕
+                        onArchive?.let {
+                            IconButton(onClick = it, modifier = Modifier.size(24.dp)) {
+                                if (ticket.isArchived)
+                                    Icon(Icons.Outlined.Unarchive, contentDescription = "恢復", tint = JapaneseColor.Primary)
+                                else
+                                    Icon(Icons.Outlined.Archive, contentDescription = "封存", tint = Color.Gray)
+                            }
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        // 刪除按鈕
+                        IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = Color.Gray)
+                        }
                     }
                 }
                 Spacer(Modifier.height(4.dp))

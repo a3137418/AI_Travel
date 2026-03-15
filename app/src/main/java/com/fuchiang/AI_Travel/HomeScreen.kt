@@ -7,8 +7,22 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -125,10 +139,279 @@ fun HomeScreen(
             )
         }
 
-        // 5. AI 入口
+        // 5. 行程分享排行榜
+        item { SharedTripLeaderboardSection() }
+
+        // 6. AI 入口
         item { AiPlannerEntryCard(onClick = onAIPlanClick) }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
+    }
+}
+
+// ===== Feature 2: 行程分享排行榜 =====
+@Composable
+fun SharedTripLeaderboardSection() {
+    val sharedTrips = MockData.sharedTrips
+    val context = LocalContext.current
+    var selectedSharedTrip by remember { mutableStateOf<SharedTrip?>(null) }
+
+    // 詳細對話框
+    selectedSharedTrip?.let { shared ->
+        SharedTripDetailDialog(
+            shared = shared,
+            onDismiss = { selectedSharedTrip = null },
+            onCopy = {
+                MockData.copySharedTrip(shared)
+                selectedSharedTrip = null
+                Toast.makeText(context, "已複製「${shared.tripName}」到您的行程！", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "🏆 行程分享排行榜",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF374151)
+            )
+            Text(
+                text = "點擊查看詳情",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF6B7280)
+            )
+        }
+
+        if (sharedTrips.isEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFFF9FAFB),
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB))
+            ) {
+                Box(modifier = Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text("目前還沒有人分享行程，成為第一個吧！", color = Color.Gray,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(sharedTrips.size) { index ->
+                    val shared = sharedTrips[index]
+                    SharedTripCard(
+                        shared = shared,
+                        onClick = { selectedSharedTrip = shared }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SharedTripCard(shared: SharedTrip, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.width(180.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, Color(0xFFE5E7EB))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(shared.coverEmoji, style = MaterialTheme.typography.headlineMedium)
+            Text(shared.tripName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                maxLines = 1)
+            Text(shared.destination, style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7280),
+                maxLines = 1)
+            Text("${shared.days} 天", style = MaterialTheme.typography.bodySmall, color = JapaneseColor.Primary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(12.dp), tint = Color(0xFF9CA3AF))
+                Spacer(Modifier.width(4.dp))
+                Text("${shared.copyCount} 人複製", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9CA3AF))
+            }
+            Text(
+                text = "分享者：${shared.sharedByName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF9CA3AF)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SharedTripDetailDialog(shared: SharedTrip, onDismiss: () -> Unit, onCopy: () -> Unit) {
+    var selectedDay by remember { mutableIntStateOf(1) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.88f)
+                .clip(RoundedCornerShape(20.dp)),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(shared.tripName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "關閉") }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = JapaneseColor.Surface)
+                )
+            },
+            bottomBar = {
+                Surface(shadowElevation = 4.dp) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 分享者資訊
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.Person, null, tint = Color.Gray, modifier = Modifier.size(14.dp))
+                                Text("分享者：${shared.sharedByName}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.ContentCopy, null, tint = Color.Gray, modifier = Modifier.size(14.dp))
+                                Text("${shared.copyCount} 人已複製", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            }
+                        }
+                        Button(
+                            onClick = onCopy,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("複製到我的行程")
+                        }
+                    }
+                }
+            },
+            containerColor = JapaneseColor.Background
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                // 封面區
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .background(Color(0xFFEEEEEE)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!shared.customCoverUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(shared.customCoverUrl).crossfade(true).build(),
+                            contentDescription = shared.tripName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        RealPlacePhoto(
+                            placeName = shared.destination,
+                            location = "",
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    // 資訊浮層
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.35f))
+                    )
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(shared.coverEmoji, fontSize = 32.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.Place, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text(shared.destination, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Filled.DateRange, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text("${shared.days} 天", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+
+                // Day Tabs
+                if (shared.days > 0) {
+                    ScrollableTabRow(
+                        selectedTabIndex = selectedDay - 1,
+                        containerColor = JapaneseColor.Surface,
+                        contentColor = JapaneseColor.Primary,
+                        edgePadding = 16.dp
+                    ) {
+                        for (i in 1..shared.days) {
+                            Tab(
+                                selected = selectedDay == i,
+                                onClick = { selectedDay = i },
+                                text = { Text("Day $i") }
+                            )
+                        }
+                    }
+                }
+
+                // 每日活動內容
+                val dayEvents = shared.events.filter { it.day == selectedDay }.sortedBy { it.time }
+                if (dayEvents.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("✈️", fontSize = 48.sp)
+                            Text(
+                                "Day $selectedDay 尚無活動安排",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = JapaneseColor.Primary
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        contentPadding = PaddingValues(vertical = 16.dp)
+                    ) {
+                        item {
+                            Text(
+                                "Day $selectedDay 行程表",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 12.dp)
+                            )
+                        }
+                        items(dayEvents) { event ->
+                            TimelineItem(
+                                event = event,
+                                locationContext = shared.destination,
+                                onClick = {},
+                                onLongClick = {}
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

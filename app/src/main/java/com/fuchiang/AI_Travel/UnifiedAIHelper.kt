@@ -1,5 +1,7 @@
 package com.fuchiang.AI_Travel
 
+import android.graphics.Bitmap
+
 object UnifiedAIHelper {
 
     suspend fun translate(text: String, sourceLang: String, targetLang: String): String {
@@ -36,5 +38,10 @@ object UnifiedAIHelper {
         // OpenAI 暫時只實作單次對話，完整歷史需自行擴充
         return if (MockData.selectedAIModel.value == "GPT-4o") "OpenAI Chat 尚未完整實作"
         else GeminiHelper.chat(history, userMessage)
+    }
+
+    // 7. Feature 3: 智慧發票掃描 (僅支援 Gemini Vision)
+    suspend fun scanReceipt(bitmap: Bitmap): ScannedReceiptData? {
+        return GeminiHelper.scanReceipt(bitmap)
     }
 }

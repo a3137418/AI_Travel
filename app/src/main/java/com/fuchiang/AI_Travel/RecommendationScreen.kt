@@ -67,6 +67,7 @@ fun RecommendationScreen(
 
     var selectedFilter by remember { mutableStateOf(initialType) }
     var currentLocationName by remember { mutableStateOf("定位中...") }
+    var manualLocationInput by remember { mutableStateOf("") }
     var recommendations by remember { mutableStateOf<List<Place>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -205,8 +206,9 @@ fun RecommendationScreen(
     }
 
     LaunchedEffect(selectedFilter) {
-        if (currentLocationName != "定位中..." && !currentLocationName.contains("無法")) {
-            fetchRecommendations(currentLocationName, selectedFilter, userRequirements)
+        val locationToUse = if (manualLocationInput.isNotBlank()) manualLocationInput else currentLocationName
+        if (locationToUse != "定位中..." && !locationToUse.contains("無法") || manualLocationInput.isNotBlank()) {
+            fetchRecommendations(locationToUse, selectedFilter, userRequirements)
         }
     }
 
@@ -216,11 +218,15 @@ fun RecommendationScreen(
                 title = {
                     Column {
                         Text("附近推薦")
-                        Text(currentLocationName, style = MaterialTheme.typography.labelSmall, color = JapaneseColor.TextSecondary)
+                        Text(
+                            if (manualLocationInput.isNotBlank()) manualLocationInput else currentLocationName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = JapaneseColor.TextSecondary
+                        )
                     }
                 },
                 navigationIcon = { IconButton(onClick = onBackClick) { Icon(Icons.Filled.ArrowBack, "Back") } },
-                actions = { IconButton(onClick = { getCurrentLocationAndFetch() }) { Icon(Icons.Filled.Refresh, null) } },
+                actions = { IconButton(onClick = { manualLocationInput = ""; getCurrentLocationAndFetch() }) { Icon(Icons.Filled.Refresh, null) } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = JapaneseColor.Surface)
             )
         }
@@ -232,30 +238,59 @@ fun RecommendationScreen(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Search, null, tint = JapaneseColor.TextSecondary)
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedTextField(
-                        value = userRequirements,
-                        onValueChange = { userRequirements = it },
-                        placeholder = { Text("輸入需求 (例: 適合親子、素食...)") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            focusManager.clearFocus()
-                            if (currentLocationName != "定位中...") fetchRecommendations(currentLocationName, selectedFilter, userRequirements)
-                        })
-                    )
-                    IconButton(
-                        onClick = {
-                            focusManager.clearFocus()
-                            if (currentLocationName != "定位中...") fetchRecommendations(currentLocationName, selectedFilter, userRequirements)
-                        },
-                        modifier = Modifier.background(JapaneseColor.Primary, CircleShape).size(36.dp)
-                    ) {
-                        Icon(Icons.Default.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    // 第一列：地點輸入
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.LocationOn, null, tint = JapaneseColor.Primary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            value = manualLocationInput,
+                            onValueChange = { manualLocationInput = it },
+                            placeholder = { Text("輸入地點，或點擊定位") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                focusManager.clearFocus()
+                                val loc = if (manualLocationInput.isNotBlank()) manualLocationInput else currentLocationName
+                                fetchRecommendations(loc, selectedFilter, userRequirements)
+                            })
+                        )
+                        // GPS 定位按鈕
+                        IconButton(onClick = { manualLocationInput = ""; getCurrentLocationAndFetch() }) {
+                            Icon(Icons.Filled.MyLocation, null, tint = JapaneseColor.Primary)
+                        }
+                    }
+                    Divider(color = Color(0xFFE5E7EB), thickness = 0.5.dp)
+                    // 第二列：需求輸入
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Search, null, tint = JapaneseColor.TextSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            value = userRequirements,
+                            onValueChange = { userRequirements = it },
+                            placeholder = { Text("輸入需求 (例: 適合親子、素食...)") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                focusManager.clearFocus()
+                                val loc = if (manualLocationInput.isNotBlank()) manualLocationInput else currentLocationName
+                                fetchRecommendations(loc, selectedFilter, userRequirements)
+                            })
+                        )
+                        IconButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                val loc = if (manualLocationInput.isNotBlank()) manualLocationInput else currentLocationName
+                                fetchRecommendations(loc, selectedFilter, userRequirements)
+                            },
+                            modifier = Modifier.background(JapaneseColor.Primary, CircleShape).size(36.dp)
+                        ) {
+                            Icon(Icons.Default.ArrowForward, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }

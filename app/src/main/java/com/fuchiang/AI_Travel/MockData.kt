@@ -64,6 +64,10 @@ object MockData {
     private var userId: String = ""
     private const val TAG = "FirebaseRepo"
 
+    // Feature 2: 分享排行榜
+    val sharedTrips = mutableStateListOf<SharedTrip>()
+    private var sharedTripsListener: com.google.firebase.firestore.ListenerRegistration? = null
+
     // 監聽器 (用於登出時移除)
     // 監聽器
     private var listeners = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
@@ -156,15 +160,15 @@ object MockData {
         eventListener?.remove()
         packingListener?.remove()
         profileListener?.remove()
+        sharedTripsListener?.remove()
         // ✅ 清空聊天記錄
         chatMessages.clear()
         listeners.forEach { it.remove() }
         listeners.clear()
         userId = ""
         trips.clear(); tickets.clear(); expenses.clear(); tripEvents.clear(); packingList.clear(); allUserPhotos.clear()
+        sharedTrips.clear()
         userProfile.value = UserProfile("載入中...", "")
-
-
     }
 
     private fun startListening() {
@@ -213,6 +217,9 @@ object MockData {
                 chatMessages.addAll(list)
             }
         )
+        // 9. 分享排行榜 (頂層公開集合)
+        startListeningSharedTrips()
+
         // 8. Profile (修改：加強同步邏輯)
         listeners.add(userRef.collection("profile").document("me").addSnapshotListener { s, _ ->
             if (s != null && s.exists()) {
@@ -644,6 +651,122 @@ object MockData {
     fun addPackingItem(item: PackingItem) = saveData("packing", item.id, item)
     fun removePackingItem(item: PackingItem) = deleteData("packing", item.id)
     fun updatePackingItem(item: PackingItem) = saveData("packing", item.id, item)
+
+    // ===== Feature 1: 歷史紀錄（立即更新記憶體 + 異步同步 Firestore）=====
+    fun archiveTrip(tripId: String) {
+        val index = trips.indexOfFirst { it.id == tripId }
+        if (index == -1) return
+        val updated = trips[index].copy(isArchived = true)
+        trips[index] = updated
+        saveData("trips", updated.id, updated)
+    }
+    fun unarchiveTrip(tripId: String) {
+        val index = trips.indexOfFirst { it.id == tripId }
+        if (index == -1) return
+        val updated = trips[index].copy(isArchived = false)
+        trips[index] = updated
+        saveData("trips", updated.id, updated)
+    }
+    fun archiveTicket(ticketId: String) {
+        val index = tickets.indexOfFirst { it.id == ticketId }
+        if (index == -1) return
+        val updated = tickets[index].copy(isArchived = true)
+        tickets[index] = updated
+        saveData("tickets", updated.id, updated)
+    }
+    fun unarchiveTicket(ticketId: String) {
+        val index = tickets.indexOfFirst { it.id == ticketId }
+        if (index == -1) return
+        val updated = tickets[index].copy(isArchived = false)
+        tickets[index] = updated
+        saveData("tickets", updated.id, updated)
+    }
+    fun archiveExpense(expenseId: String) {
+        val index = expenses.indexOfFirst { it.id == expenseId }
+        if (index == -1) return
+        val updated = expenses[index].copy(isArchived = true)
+        expenses[index] = updated
+        saveData("expenses", updated.id, updated)
+    }
+    fun unarchiveExpense(expenseId: String) {
+        val index = expenses.indexOfFirst { it.id == expenseId }
+        if (index == -1) return
+        val updated = expenses[index].copy(isArchived = false)
+        expenses[index] = updated
+        saveData("expenses", updated.id, updated)
+    }
+
+    // ===== Feature 2: 行程分享排行榜 =====
+    private fun startListeningSharedTrips() {
+        sharedTripsListener?.remove()
+        sharedTripsListener = db.collection("shared_trips")
+            .orderBy("copyCount", Query.Direction.DESCENDING)
+            .limit(20)
+            .addSnapshotListener { s, _ ->
+                val list = s?.toObjects(SharedTrip::class.java) ?: emptyList()
+                sharedTrips.clear()
+                sharedTrips.addAll(list)
+            }
+    }
+
+    fun shareTrip(trip: Trip) {
+        if (userId.isEmpty()) return
+        val uid = auth.currentUser?.uid ?: return
+        val tripEventsList = tripEvents.filter { it.tripId == trip.id }
+        val shared = SharedTrip(
+            id = trip.id,
+            tripName = trip.name,
+            destination = trip.destination,
+            days = trip.days,
+            dateRange = trip.dateRange,
+            coverEmoji = trip.coverEmoji,
+            customCoverUrl = trip.customCoverUrl,
+            sharedByName = userProfile.value.name,
+            sharedByUid = uid,
+            sharedAt = System.currentTimeMillis(),
+            copyCount = 0,
+            events = tripEventsList
+        )
+        db.collection("shared_trips").document(trip.id).set(shared)
+        updateTrip(trip.copy(isShared = true))
+    }
+
+    fun unshareTrip(tripId: String) {
+        db.collection("shared_trips").document(tripId).delete()
+        val trip = getTrip(tripId) ?: return
+        updateTrip(trip.copy(isShared = false))
+    }
+
+    fun copySharedTrip(shared: SharedTrip) {
+        if (userId.isEmpty()) return
+        val newId = UUID.randomUUID().toString()
+        val newTrip = Trip(
+            id = newId,
+            name = shared.tripName,
+            dateRange = shared.dateRange,
+            days = shared.days,
+            destination = shared.destination,
+            coverEmoji = shared.coverEmoji,
+            customCoverUrl = shared.customCoverUrl,
+            isShared = false,
+            isArchived = false
+        )
+        addTrip(newTrip)
+        // 複製每日行程活動（賦予新 ID 與新 tripId）
+        shared.events.forEach { event ->
+            addTripEvent(event.copy(id = UUID.randomUUID().toString(), tripId = newId))
+        }
+        incrementCopyCount(shared.id)
+    }
+
+    private fun incrementCopyCount(sharedTripId: String) {
+        val docRef = db.collection("shared_trips").document(sharedTripId)
+        db.runTransaction { transaction ->
+            val snapshot = transaction.get(docRef)
+            val current = snapshot.getLong("copyCount") ?: 0
+            transaction.update(docRef, "copyCount", current + 1)
+        }
+    }
 
     // Mock Data (for Recommendation)
     val places = listOf(

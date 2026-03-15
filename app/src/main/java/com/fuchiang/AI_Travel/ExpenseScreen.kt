@@ -1,13 +1,20 @@
 package com.fuchiang.AI_Travel
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,8 +26,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,24 +38,28 @@ import java.util.UUID
 
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
-fun ExpenseScreen(onTripClick: (String) -> Unit) {
+fun ExpenseScreen(onTripClick: (String) -> Unit, onInvoiceScan: () -> Unit = {}) {
     var showAddDialog by remember { mutableStateOf(false) }
-    val trips = MockData.trips
+    var showHistoryTab by remember { mutableStateOf(false) }
 
-    if (showAddDialog && trips.isNotEmpty()) {
+    val allTrips = MockData.trips
+    val displayTrips = if (showHistoryTab) allTrips.filter { it.isArchived } else allTrips.filter { !it.isArchived }
+
+    if (showAddDialog && allTrips.isNotEmpty()) {
         AddExpenseDialog(
             onDismiss = { showAddDialog = false },
             onConfirm = { title, amount, category, currency, tripId, date ->
-                val newExpense = Expense(
-                    id = UUID.randomUUID().toString(),
-                    tripId = tripId,
-                    title = title,
-                    amount = amount,
-                    currency = currency,
-                    category = category,
-                    date = date
+                MockData.addExpense(
+                    Expense(
+                        id = UUID.randomUUID().toString(),
+                        tripId = tripId,
+                        title = title,
+                        amount = amount,
+                        currency = currency,
+                        category = category,
+                        date = date
+                    )
                 )
-                MockData.addExpense(newExpense)
                 showAddDialog = false
             }
         )
@@ -54,13 +67,28 @@ fun ExpenseScreen(onTripClick: (String) -> Unit) {
 
     Scaffold(
         floatingActionButton = {
-            if (trips.isNotEmpty()) {
-                FloatingActionButton(
-                    onClick = { showAddDialog = true },
-                    containerColor = JapaneseColor.Accent,
-                    contentColor = Color.White
+            if (allTrips.isNotEmpty() && !showHistoryTab) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.End
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add Expense")
+                    // 掃描發票（小 FAB）
+                    SmallFloatingActionButton(
+                        onClick = onInvoiceScan,
+                        containerColor = JapaneseColor.Surface,
+                        contentColor = JapaneseColor.Primary,
+                        elevation = FloatingActionButtonDefaults.elevation(4.dp)
+                    ) {
+                        Icon(Icons.Filled.DocumentScanner, contentDescription = "掃描發票")
+                    }
+                    // 手動新增費用（主 FAB）
+                    FloatingActionButton(
+                        onClick = { showAddDialog = true },
+                        containerColor = JapaneseColor.Accent,
+                        contentColor = Color.White
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "新增費用")
+                    }
                 }
             }
         },
@@ -79,9 +107,27 @@ fun ExpenseScreen(onTripClick: (String) -> Unit) {
                 color = JapaneseColor.Primary
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
-            if (trips.isEmpty()) {
+            // 進行中 / 歷史行程 切換
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !showHistoryTab,
+                    onClick = { showHistoryTab = false },
+                    label = { Text("進行中行程") },
+                    leadingIcon = if (!showHistoryTab) { { Icon(Icons.Filled.Check, null) } } else null
+                )
+                FilterChip(
+                    selected = showHistoryTab,
+                    onClick = { showHistoryTab = true },
+                    label = { Text("歷史行程") },
+                    leadingIcon = if (showHistoryTab) { { Icon(Icons.Filled.Archive, null) } } else null
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            if (allTrips.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(imageVector = Icons.Outlined.Savings, contentDescription = null, modifier = Modifier.size(80.dp), tint = Color.LightGray)
@@ -89,13 +135,17 @@ fun ExpenseScreen(onTripClick: (String) -> Unit) {
                         Text(text = "還沒有任何行程喔！", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Gray)
                     }
                 }
+            } else if (displayTrips.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(if (showHistoryTab) "尚無歷史行程" else "尚無進行中行程", color = Color.Gray)
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(trips) { trip ->
+                    items(displayTrips) { trip ->
                         TripExpenseCard(trip = trip, onClick = { onTripClick(trip.id) })
                     }
                 }
@@ -104,10 +154,6 @@ fun ExpenseScreen(onTripClick: (String) -> Unit) {
     }
 }
 
-// ---------------------------------------------------------
-// 🛠️ 修正後的對話框：確保日期選擇器顯示
-// ---------------------------------------------------------
-// ✅ 完整版對話框 - 確保日期選擇器顯示
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddExpenseDialog(
@@ -115,6 +161,8 @@ fun AddExpenseDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Double, String, String, String, String) -> Unit
 ) {
+    val context = LocalContext.current
+
     var title by remember { mutableStateOf(initialExpense?.title ?: "") }
     var amountStr by remember { mutableStateOf(initialExpense?.amount?.toString() ?: "") }
     var selectedCategory by remember { mutableStateOf(initialExpense?.category ?: "餐飲") }
@@ -126,18 +174,58 @@ fun AddExpenseDialog(
 
     // 📅 日期選擇器狀態
     var showDatePicker by remember { mutableStateOf(false) }
+    var scannedDate by remember { mutableStateOf<String?>(null) }
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = initialExpense?.let {
             try {
                 SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).parse(it.date)?.time
-            } catch(e: Exception) {
-                null
-            }
+            } catch (e: Exception) { null }
         } ?: System.currentTimeMillis()
     )
-    val formattedDate = datePickerState.selectedDateMillis?.let {
+    val formattedDate = scannedDate ?: datePickerState.selectedDateMillis?.let {
         SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(it))
     } ?: initialExpense?.date ?: SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
+
+    // 📷 掃描發票狀態
+    var showScanner by remember { mutableStateOf(false) }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showScanner = true
+        else Toast.makeText(context, "需要相機權限才能掃描發票", Toast.LENGTH_SHORT).show()
+    }
+
+    fun launchCamera() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            showScanner = true
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    // 掃描器 Dialog（在 AlertDialog 之外層顯示）
+    if (showScanner) {
+        CameraReceiptScannerDialog(
+            onDismiss = { showScanner = false },
+            onScanned = { result ->
+                showScanner = false
+                if (result.title.isNotBlank()) title = result.title
+                if (result.amount > 0) amountStr = result.amount.toString()
+                if (result.currency.isNotBlank()) selectedCurrency = result.currency
+                if (result.category.isNotBlank()) {
+                    val cats = listOf("餐飲", "交通", "住宿", "購物", "景點", "其他")
+                    if (result.category in cats) {
+                        selectedCategory = result.category
+                    } else {
+                        selectedCategory = "其他"
+                        customCategory = result.category
+                    }
+                }
+                if (result.date.isNotBlank()) scannedDate = result.date
+            }
+        )
+    }
 
     // 判斷初始分類
     val defaultCategories = listOf("餐飲", "交通", "住宿", "購物", "景點", "其他")
@@ -155,7 +243,10 @@ fun AddExpenseDialog(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = { showDatePicker = false }) {
+                TextButton(onClick = {
+                    showDatePicker = false
+                    scannedDate = null // 手動選擇時清除掃描日期
+                }) {
                     Text("確定", fontWeight = FontWeight.Bold)
                 }
             },
@@ -179,7 +270,6 @@ fun AddExpenseDialog(
             )
         },
         text = {
-            // 🔥 關鍵修正：使用 LazyColumn 而非 Column + verticalScroll
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -187,7 +277,22 @@ fun AddExpenseDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1️⃣ 名稱（必須在最上方）
+                // 📷 掃描發票按鈕
+                OutlinedButton(
+                    onClick = { launchCamera() },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !showScanner,
+                    border = BorderStroke(1.dp, JapaneseColor.Accent),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = JapaneseColor.Accent)
+                ) {
+                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("掃描發票自動填入")
+                }
+
+                HorizontalDivider(color = Color.LightGray, thickness = 0.5.dp)
+
+                // 1️⃣ 名稱
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -207,7 +312,7 @@ fun AddExpenseDialog(
                     leadingIcon = { Icon(Icons.Default.AttachMoney, contentDescription = null) }
                 )
 
-                // 3️⃣ 📅 日期選擇（放在前面）
+                // 3️⃣ 📅 日期選擇
                 Text(
                     "日期",
                     style = MaterialTheme.typography.labelMedium,
@@ -215,7 +320,6 @@ fun AddExpenseDialog(
                     fontWeight = FontWeight.Bold
                 )
 
-                // 🔥 改用 Button 而非 OutlinedCard（更不容易出問題）
                 Button(
                     onClick = { showDatePicker = true },
                     modifier = Modifier.fillMaxWidth(),
@@ -240,7 +344,7 @@ fun AddExpenseDialog(
                     Icon(Icons.Default.ArrowForward, contentDescription = null)
                 }
 
-                // 4️⃣ 行程選擇（簡化版 - 使用下拉選單）
+                // 4️⃣ 行程選擇
                 if (MockData.trips.isNotEmpty()) {
                     Text(
                         "選擇行程",
@@ -300,15 +404,13 @@ fun AddExpenseDialog(
                     }
                 }
 
-                // 5️⃣ 分類選擇（簡化版）
+                // 5️⃣ 分類選擇
                 SimpleCategorySelector(
                     selectedCategory = selectedCategory,
                     customCategory = customCategory,
                     onCategorySelected = { category ->
                         selectedCategory = category
-                        if (category != "其他") {
-                            customCategory = ""
-                        }
+                        if (category != "其他") customCategory = ""
                     },
                     onCustomCategoryChanged = { customCategory = it }
                 )
@@ -329,16 +431,8 @@ fun AddExpenseDialog(
                     } else {
                         selectedCategory
                     }
-
                     if (selectedTrip != null && title.isNotBlank()) {
-                        onConfirm(
-                            title,
-                            amt,
-                            finalCategory,
-                            selectedCurrency,
-                            selectedTrip!!.id,
-                            formattedDate
-                        )
+                        onConfirm(title, amt, finalCategory, selectedCurrency, selectedTrip!!.id, formattedDate)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary),

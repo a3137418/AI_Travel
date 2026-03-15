@@ -184,7 +184,8 @@ fun MainApp() {
             // 記帳列表 (位於 ExpenseScreen.kt)
             composable(Screen.Expense.route) {
                 ExpenseScreen(
-                    onTripClick = { tripId -> navController.navigate("expense_detail/$tripId") }
+                    onTripClick    = { tripId -> navController.navigate("expense_detail/$tripId") },
+                    onInvoiceScan  = { navController.navigate("invoice") }
                 )
             }
 
@@ -329,6 +330,34 @@ fun MainApp() {
             // ✅ 新增：聊天室路由
             composable("chat") {
                 ChatScreen(onBackClick = { navController.popBackStack() })
+            }
+
+            // 發票 OCR 掃描 (位於 InvoiceScreen.kt)
+            composable(
+                route = "invoice?tripId={tripId}",
+                arguments = listOf(
+                    navArgument("tripId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { backStackEntry ->
+                val tripId = backStackEntry.arguments?.getString("tripId")
+                InvoiceScreen(
+                    preselectedTripId = tripId,
+                    onBackClick = { navController.popBackStack() },
+                    onSaved     = { navController.popBackStack() }
+                )
+            }
+
+            // 快捷路由（不帶 tripId）
+            composable("invoice") {
+                InvoiceScreen(
+                    preselectedTripId = null,
+                    onBackClick = { navController.popBackStack() },
+                    onSaved     = { navController.popBackStack() }
+                )
             }
 
         }
