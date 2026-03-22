@@ -5,10 +5,8 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- 排除含有 API Key 的 SharedPreferences -->
+        <exclude domain="sharedpref" path="gemini_travel_prefs.xml"/>
     </cloud-backup>
     <!--
     <device-transfer>

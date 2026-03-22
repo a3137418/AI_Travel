@@ -19,6 +19,15 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Release build 移除所有 Log（防止敏感資訊洩漏）
+-assumenosideeffects class android.util.Log {
+    public static int d(...);
+    public static int v(...);
+    public static int i(...);
+    public static int w(...);
+    public static int e(...);
+}
+
 # gRPC
 -printmapping mapping.txt
 -keep class io.grpc.** { *; }

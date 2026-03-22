@@ -1,6 +1,5 @@
 package com.fuchiang.AI_Travel
 
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -31,6 +30,9 @@ import android.Manifest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
+import android.util.Base64
+import android.util.Log
+import java.security.MessageDigest
 // 1. 這是 App 的進入點
 class MainActivity : ComponentActivity() {
 
@@ -48,6 +50,19 @@ class MainActivity : ComponentActivity() {
         // ✅ 關鍵修改：傳入 Context (this)
         // 這樣 MockData 才能讀取手機裡的 SharedPreferences
         MockData.initialize(this)
+
+        // 暫時：印出 Key Hash 供 Facebook 設定使用
+        try {
+            val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+            for (signature in info.signatures ?: emptyArray()) {
+                val md = MessageDigest.getInstance("SHA")
+                md.update(signature.toByteArray())
+                val keyHash = Base64.encodeToString(md.digest(), Base64.DEFAULT)
+                Log.d("FB_KEY_HASH", "Key Hash: $keyHash")
+            }
+        } catch (e: Exception) {
+            Log.e("FB_KEY_HASH", "Error: ${e.message}")
+        }
         // ✅ 2. 決定使用哪把 Maps Key
         // 如果使用者有設定，就用使用者的；否則用 BuildConfig 的預設值
         val userMapsKey = MockData.userMapsApiKey.value
@@ -74,12 +89,6 @@ class MainActivity : ComponentActivity() {
         }
 
 
-    }
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-
-        // 將結果傳給 AuthManager 的 Facebook Callback
-        AuthManager.facebookCallbackManager.onActivityResult(requestCode, resultCode, data)
     }
 }
 

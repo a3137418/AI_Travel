@@ -205,7 +205,7 @@ fun AccountScreen() {
 @Composable
 fun LoginScreen(onLoginSuccess: () -> Unit) {
     val context = LocalContext.current
-    val activity = LocalContext.current as? Activity
+    val activity = LocalContext.current as? androidx.activity.ComponentActivity
     val scope = rememberCoroutineScope()
 
     var isRegisterMode by rememberSaveable { mutableStateOf(false) }

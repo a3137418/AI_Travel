@@ -6,8 +6,6 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- 排除含有 API Key 的 SharedPreferences -->
+    <exclude domain="sharedpref" path="gemini_travel_prefs.xml"/>
 </full-backup-content>

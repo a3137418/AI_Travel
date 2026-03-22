@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -56,6 +57,7 @@ android {
         buildConfigField("String", "OPENAI_API_KEY", "\"$openAiApiKey\"")
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsapikey\"")
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+        manifestPlaceholders["MAPS_API_KEY"] = mapsapikey
     }
 
     buildTypes {
@@ -170,8 +172,8 @@ dependencies {
     // ✅ Firebase BOM
     implementation(platform("com.google.firebase:firebase-bom:33.8.0"))
     implementation("com.google.firebase:firebase-analytics")
-    implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx")
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
 
     // ✅ gRPC 完整依賴套件
     implementation("io.grpc:grpc-okhttp:1.62.2")
@@ -203,7 +205,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1") // 如果還沒加
     implementation(libs.androidx.compose.runtime)
     // ✅ 新增：Firebase Storage (用於上傳圖片)
-    implementation("com.google.firebase:firebase-storage-ktx")
+    implementation("com.google.firebase:firebase-storage")
+    implementation("com.google.firebase:firebase-crashlytics")
+    implementation("com.google.firebase:firebase-analytics")
     implementation(libs.identity.jvm)
     implementation(libs.androidx.compose.ui.geometry)
     implementation(libs.androidx.ui.graphics)

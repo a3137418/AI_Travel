@@ -1,9 +1,9 @@
 package com.fuchiang.AI_Travel
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.activity.ComponentActivity
 import com.facebook.CallbackManager
 import com.facebook.FacebookCallback
 import com.facebook.FacebookException
@@ -124,10 +124,11 @@ object AuthManager {
     /**
      * 啟動 Facebook 登入
      */
-    fun startFacebookLogin(activity: Activity) {
+    fun startFacebookLogin(activity: ComponentActivity) {
         Log.d("AuthManager", "啟動 Facebook 登入")
-        LoginManager.getInstance().logInWithReadPermissions(
+        LoginManager.getInstance().logIn(
             activity,
+            facebookCallbackManager,
             listOf("email", "public_profile")
         )
     }
