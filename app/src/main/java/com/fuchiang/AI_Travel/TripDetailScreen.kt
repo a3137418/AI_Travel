@@ -49,7 +49,7 @@ import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
+fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit, onChatClick: (String) -> Unit = {}) {
     val trip = MockData.getTrip(tripId ?: "") ?: return
     var selectedDay by remember { mutableIntStateOf(1) }
     val listState = rememberLazyListState()
@@ -150,6 +150,19 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit) {
         Column(Modifier.padding(padding).fillMaxSize()) {
             ScrollableTabRow(selectedTabIndex = selectedDay - 1, containerColor = JapaneseColor.Surface, contentColor = JapaneseColor.Primary, edgePadding = 16.dp) {
                 for (i in 1..trip.days) { Tab(selected = selectedDay == i, onClick = { selectedDay = i }, text = { Text("Day $i") }) }
+            }
+            // AI 顧問按鈕
+            Button(
+                onClick = { onChatClick(trip.id) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Filled.SmartToy, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("AI 協助修改行程", fontWeight = FontWeight.Bold)
             }
             LazyColumn(modifier = Modifier.fillMaxSize().padding(16.dp), state = listState, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text("Day $selectedDay 行程表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); TextButton({ showAddEventDialog = true }) { Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp)); Text("新增") } } }
@@ -625,7 +638,7 @@ fun EventDetailMapDialog(event: TripEvent, locationContext: String, onDismiss: (
 @Composable
 fun TimelineItem(event: TripEvent, locationContext: String, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(50.dp).padding(end = 8.dp)) { Text(event.time, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) }
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(56.dp).padding(end = 8.dp)) { Text(event.time, fontWeight = FontWeight.Bold, color = JapaneseColor.Primary, maxLines = 1) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(12.dp).clip(CircleShape).background(JapaneseColor.Accent)); Box(Modifier.width(2.dp).fillMaxHeight().background(Color.LightGray.copy(alpha = 0.5f))) }
         Column(Modifier.weight(1f).padding(start = 12.dp, bottom = 24.dp)) {
             JapaneseCard(onClick = onClick, onLongClick = onLongClick) {

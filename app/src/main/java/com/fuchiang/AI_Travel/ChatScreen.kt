@@ -42,12 +42,12 @@ private data class TripEventChange(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(onBackClick: () -> Unit) {
+fun ChatScreen(onBackClick: () -> Unit, initialTripId: String? = null) {
     val messages = MockData.chatMessages
     val allTrips  = MockData.trips.filter { !it.isArchived }
 
     // ---- 狀態 ----
-    var selectedTrip      by remember { mutableStateOf<Trip?>(null) }
+    var selectedTrip      by remember { mutableStateOf<Trip?>(allTrips.find { it.id == initialTripId }) }
     var showTripDropdown  by remember { mutableStateOf(false) }
     var inputText         by remember { mutableStateOf("") }
     var isLoading         by remember { mutableStateOf(false) }

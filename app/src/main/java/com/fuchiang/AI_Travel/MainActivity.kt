@@ -252,7 +252,8 @@ fun MainApp() {
                 val tripId = backStackEntry.arguments?.getString("tripId")
                 TripDetailScreen(
                     tripId = tripId,
-                    onBackClick = { navController.popBackStack() }
+                    onBackClick = { navController.popBackStack() },
+                    onChatClick = { id -> navController.navigate("chat/$id") }
                 )
             }
 
@@ -346,6 +347,16 @@ fun MainApp() {
             // ✅ 新增：聊天室路由
             composable("chat") {
                 ChatScreen(onBackClick = { navController.popBackStack() })
+            }
+            composable(
+                route = "chat/{tripId}",
+                arguments = listOf(navArgument("tripId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val tripId = backStackEntry.arguments?.getString("tripId")
+                ChatScreen(
+                    onBackClick = { navController.popBackStack() },
+                    initialTripId = tripId
+                )
             }
 
             // 發票 OCR 掃描 (位於 InvoiceScreen.kt)
