@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "Bash(xargs grep:*)"
+      "Bash(xargs grep:*)",
+      "Bash(grep -l \"com.google.ai\\\\|generativeai\\\\|Gemini\\\\|TextRecognizer\" C:/Users/MSI-NB/AndroidStudioProjects/gemini_travel/app/src/main/java/com/fuchiang/AI_Travel/*.kt)",
+      "Bash(grep:*)"
     ]
   }
 }

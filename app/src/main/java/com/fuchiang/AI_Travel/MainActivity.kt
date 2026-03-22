@@ -32,6 +32,9 @@ import androidx.core.content.ContextCompat
 
 import android.util.Base64
 import android.util.Log
+import android.view.ViewGroup
+import android.widget.Button
+import androidx.compose.foundation.layout.fillMaxSize
 import java.security.MessageDigest
 // 1. 這是 App 的進入點
 class MainActivity : ComponentActivity() {
@@ -50,6 +53,8 @@ class MainActivity : ComponentActivity() {
         // ✅ 關鍵修改：傳入 Context (this)
         // 這樣 MockData 才能讀取手機裡的 SharedPreferences
         MockData.initialize(this)
+
+
 
         // 暫時：印出 Key Hash 供 Facebook 設定使用
         try {
@@ -108,7 +113,9 @@ fun MainApp() {
     val navController = rememberNavController()
     val bottomNavItems = listOf(Screen.Home, Screen.Trips, Screen.Tickets, Screen.Expense, Screen.Account)
 
-    Scaffold(
+    // ⚠️ 測試用，確認 Crashlytics 後請刪除
+    androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+        Scaffold(
         bottomBar = {
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route
@@ -371,4 +378,5 @@ fun MainApp() {
 
         }
     }
+}
 }
