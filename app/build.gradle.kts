@@ -47,8 +47,8 @@ android {
         applicationId = "com.fuchiang.AI_Travel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "10.0.3"
+        versionCode = 13
+        versionName = "10.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
 
