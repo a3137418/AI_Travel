@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
 // --- 隱私權政策內容 ---
 private const val PRIVACY_POLICY_TEXT = """
 AI_Travel 隱私權政策
-生效日期：2025年12月04日
+生效日期：2026年03月30日
 
 歡迎使用 AI_Travel:智慧旅遊規劃助手（以下簡稱「本應用程式」）。本應用程式由 [您的開發者名稱/公司名稱]（以下簡稱「我們」）開發與營運。我們非常重視您的隱私權，本隱私權政策旨在說明我們如何收集、使用、儲存及保護您的個人資訊。
 
@@ -156,7 +156,7 @@ Facebook SDK：用於 Facebook 帳號登入。
 
 您可以在應用程式內隨時 刪除行程、照片或聊天紀錄，系統將同步從雲端伺服器中永久移除這些檔案。
 
-若您希望刪除整個帳號及其所有關聯資料，請透過下方聯絡方式與我們聯繫，或使用應用程式內的「刪除帳號」功能（若有實作）。
+若您希望刪除整個帳號及其所有關聯資料，可在應用程式「帳號」頁面底部點選「刪除帳號」，系統將永久移除您的所有資料。您也可以透過下方聯絡方式與我們聯繫申請刪除。
 
 5. 兒童隱私
 本應用程式不適用於未滿 13 歲的兒童。我們不會故意收集兒童的個人資訊。
@@ -723,6 +723,8 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     var tempMapsKey by remember { mutableStateOf(MockData.userMapsApiKey.value) }
 
     var showAiModelDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
 
     // ✅ 一般設定狀態 (綁定 MockData)
     var isNotificationsEnabled by remember { MockData.isNotificationsEnabled }
@@ -752,6 +754,49 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         }
     }
     // ✅ 語言選擇 Dialog
+    // 刪除帳號確認對話框
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeleting) showDeleteAccountDialog = false },
+            icon = { Icon(Icons.Default.DeleteForever, null, tint = Color(0xFFD32F2F)) },
+            title = { Text("刪除帳號", color = Color(0xFFD32F2F)) },
+            text = {
+                Text(
+                    "確定要刪除帳號嗎？\n\n此操作將永久刪除您的所有行程、票券、支出及個人資料，且無法復原。",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isDeleting = true
+                        scope.launch {
+                            val result = AuthManager.deleteAccount()
+                            isDeleting = false
+                            showDeleteAccountDialog = false
+                            if (result.isFailure) {
+                                snackbarHostState.showSnackbar("刪除失敗：${result.exceptionOrNull()?.message}")
+                            }
+                        }
+                    },
+                    enabled = !isDeleting,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("確認刪除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }, enabled = !isDeleting) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
     if (showLanguageDialog) {
         LanguageSelectionDialog(
             currentLanguage = currentLanguage,
@@ -1501,6 +1546,28 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "登出帳號",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // 刪除帳號按鈕（Google Play 政策要求）
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { showDeleteAccountDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color(0xFF9E9E9E)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFFE0E0E0))
+                    ) {
+                        Icon(Icons.Default.DeleteForever, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "刪除帳號",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )

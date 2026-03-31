@@ -3,7 +3,16 @@
     "allow": [
       "Bash(xargs grep:*)",
       "Bash(grep -l \"com.google.ai\\\\|generativeai\\\\|Gemini\\\\|TextRecognizer\" C:/Users/MSI-NB/AndroidStudioProjects/gemini_travel/app/src/main/java/com/fuchiang/AI_Travel/*.kt)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(ls:*)",
+      "Bash(SOD=\"C:/Users/MSI-NB/AndroidStudioProjects/gemini_travel/app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a\")",
+      "Bash(powershell.exe -Command \":*)",
+      "Bash(WINPATH=\"C:\\\\Users\\\\MSI-NB\\\\AppData\\\\Local\\\\Temp\\\\translate_check\\\\jni\\\\arm64-v8a\\\\libtranslate_jni.so\")",
+      "Bash(find \"C:\\\\Users\\\\MSI-NB\\\\AndroidStudioProjects\\\\gemini_travel\\\\app\\\\src\\\\main\\\\java\\\\com\\\\fuchiang\\\\AI_Travel\"\" -type f -name \"*.kt \")",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git remote:*)"
     ]
   }
 }

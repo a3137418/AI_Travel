@@ -18,6 +18,7 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FacebookAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
 import kotlin.coroutines.resume
@@ -209,6 +210,41 @@ object AuthManager {
             Log.e("AuthManager", "登出錯誤: ${e.message}")
         }
     }
+    /**
+     * 刪除帳號及所有關聯資料（符合 Google Play 政策要求）
+     */
+    suspend fun deleteAccount(): Result<String> {
+        val userId = auth.currentUser?.uid
+            ?: return Result.failure(Exception("未登入"))
+        return try {
+            val db = FirebaseFirestore.getInstance()
+            // 刪除 Firestore 中所有使用者資料
+            val collections = listOf("trips", "tickets", "expenses", "events",
+                "packingItems", "chatMessages", "userProfile", "photos")
+            for (col in collections) {
+                val docs = db.collection("users").document(userId)
+                    .collection(col).get().await()
+                for (doc in docs) doc.reference.delete().await()
+            }
+            db.collection("users").document(userId).delete().await()
+            // 刪除公開分享的行程
+            val sharedTrips = db.collection("shared_trips")
+                .whereEqualTo("userId", userId).get().await()
+            for (doc in sharedTrips) doc.reference.delete().await()
+            // 刪除 Firebase Auth 帳號
+            auth.currentUser?.delete()?.await()
+            // 登出所有第三方
+            googleSignInClient?.signOut()
+            LoginManager.getInstance().logOut()
+            MockData.clearData()
+            Log.d("AuthManager", "帳號刪除完成")
+            Result.success("帳號已成功刪除")
+        } catch (e: Exception) {
+            Log.e("AuthManager", "帳號刪除失敗: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
     /**
      * ✅ 發送重設密碼信件
      */

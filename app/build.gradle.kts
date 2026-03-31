@@ -42,13 +42,14 @@ configurations.all {
 android {
     namespace = "com.fuchiang.AI_Travel"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.fuchiang.AI_Travel"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "10.0.4"
+        versionCode = 15
+        versionName = "10.0.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
 
@@ -89,6 +90,11 @@ android {
     }
 
     packaging {
+        // 支援 16 KB 記憶體分頁大小（Android 15 要求）
+        // .so 檔案以非壓縮方式封裝，確保 ELF 段落正確對齊
+        jniLibs {
+            useLegacyPackaging = false
+        }
         resources {
             excludes += setOf(
                 "META-INF/INDEX.LIST",
@@ -139,7 +145,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
     // ✅ Facebook Login SDK (這行一定要有！)
-    implementation("com.facebook.android:facebook-login:16.0.0")
+    implementation("com.facebook.android:facebook-login:18.0.0")
     // Navigation & Icons
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("androidx.compose.material:material-icons-extended")
@@ -192,15 +198,15 @@ dependencies {
     // Google Maps Compose (地圖元件)
     implementation("com.google.maps.android:maps-compose:4.3.3")
     // Google Play Services Maps (底層服務)
-    implementation("com.google.android.gms:play-services-maps:18.2.0")
+    implementation("com.google.android.gms:play-services-maps:19.0.0")
     // ✅ 新增：Coil (用於載入網路圖片)
     implementation("io.coil-kt:coil-compose:2.6.0")
     // ✅ Google Places SDK (用於搜尋地點與獲取照片)
     implementation("com.google.android.libraries.places:places:3.3.0")
     // ✅ Google Play Services Auth (用於 Google 登入)
     implementation("com.google.android.gms:play-services-auth:21.0.0")
-    // ✅ Google ML Kit 翻譯 (免費、可離線)
-    implementation("com.google.mlkit:translate:17.0.2")
+    // ✅ Google ML Kit 翻譯 (免費、可離線) - 17.0.3+ 修正 16KB 分頁對齊問題
+    implementation("com.google.mlkit:translate:17.0.3")
     // ✅ 加入這行：讓 Google Task (Firebase/Maps/Places) 支援 await()
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1") // 如果還沒加
@@ -216,14 +222,14 @@ dependencies {
     // ✅ WorkManager (用於排程通知)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     // ✅ CameraX (用於發票掃描相機預覽)
-    implementation("androidx.camera:camera-core:1.3.4")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("androidx.camera:camera-core:1.4.0")
+    implementation("androidx.camera:camera-camera2:1.4.0")
+    implementation("androidx.camera:camera-lifecycle:1.4.0")
+    implementation("androidx.camera:camera-view:1.4.0")
     // ✅ ML Kit Text Recognition (離線 OCR，支援中日英)
-    implementation("com.google.mlkit:text-recognition:16.0.0")
-    implementation("com.google.mlkit:text-recognition-chinese:16.0.0")
-    implementation("com.google.mlkit:text-recognition-japanese:16.0.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
     // Testing
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
