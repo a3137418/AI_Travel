@@ -668,6 +668,13 @@ object MockData {
         val updated = trips[index].copy(isArchived = true)
         trips[index] = updated
         saveData("trips", updated.id, updated)
+        // 同步封存該行程的所有票券與記帳
+        tickets.indices.filter { tickets[it].tripId == tripId && !tickets[it].isArchived }.forEach { i ->
+            val t = tickets[i].copy(isArchived = true); tickets[i] = t; saveData("tickets", t.id, t)
+        }
+        expenses.indices.filter { expenses[it].tripId == tripId && !expenses[it].isArchived }.forEach { i ->
+            val e = expenses[i].copy(isArchived = true); expenses[i] = e; saveData("expenses", e.id, e)
+        }
     }
     fun unarchiveTrip(tripId: String) {
         val index = trips.indexOfFirst { it.id == tripId }
@@ -675,6 +682,13 @@ object MockData {
         val updated = trips[index].copy(isArchived = false)
         trips[index] = updated
         saveData("trips", updated.id, updated)
+        // 同步恢復該行程的所有票券與記帳
+        tickets.indices.filter { tickets[it].tripId == tripId && tickets[it].isArchived }.forEach { i ->
+            val t = tickets[i].copy(isArchived = false); tickets[i] = t; saveData("tickets", t.id, t)
+        }
+        expenses.indices.filter { expenses[it].tripId == tripId && expenses[it].isArchived }.forEach { i ->
+            val e = expenses[i].copy(isArchived = false); expenses[i] = e; saveData("expenses", e.id, e)
+        }
     }
     fun archiveTicket(ticketId: String) {
         val index = tickets.indexOfFirst { it.id == ticketId }
