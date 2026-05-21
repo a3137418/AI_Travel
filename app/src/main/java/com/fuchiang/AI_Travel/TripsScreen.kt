@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +49,7 @@ import java.util.UUID
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun TripsScreen(onTripClick: (String) -> Unit) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     // 控制 Dialog 狀態
     var showFormDialog by remember { mutableStateOf(false) }
@@ -64,6 +65,13 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                 it.destination.contains(searchQuery, ignoreCase = true))
     }
     val archivedTrips = MockData.trips.filter { it.isArchived }
+
+    // 以 sharedTrips 為真實來源推導已分享的行程 ID，
+    // 避免依賴 trip.isShared（Kotlin is-prefix boolean 在 Firestore 序列化可能不穩定）
+    val sharedTripIds = MockData.sharedTrips
+        .filter { it.sharedByUid == MockData.currentUserId }
+        .map { it.id }
+        .toSet()
 
     // 顯示新增/編輯 Dialog
     if (showFormDialog) {
@@ -145,8 +153,9 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                         }
 
                         items(filteredTrips) { trip ->
+                            val isShared = trip.id in sharedTripIds
                             TripItem(
-                                trip = trip,
+                                trip = trip.copy(isShared = isShared),
                                 onClick = { onTripClick(trip.id) },
                                 onEditClick = {
                                     editingTrip = trip
@@ -154,7 +163,7 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                                 },
                                 onArchiveClick = { MockData.archiveTrip(trip.id) },
                                 onShareClick = {
-                                    if (trip.isShared) MockData.unshareTrip(trip.id)
+                                    if (isShared) MockData.unshareTrip(trip.id)
                                     else MockData.shareTrip(trip)
                                 }
                             )
@@ -233,10 +242,19 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                             }
                         } else {
                             items(archivedTrips) { trip ->
+                                val isShared = trip.id in sharedTripIds
                                 TripItem(
-                                    trip = trip,
+                                    trip = trip.copy(isShared = isShared),
                                     onClick = { onTripClick(trip.id) },
+                                    onEditClick = {
+                                        editingTrip = trip
+                                        showFormDialog = true
+                                    },
                                     onArchiveClick = { MockData.unarchiveTrip(trip.id) },
+                                    onShareClick = {
+                                        if (isShared) MockData.unshareTrip(trip.id)
+                                        else MockData.shareTrip(trip)
+                                    },
                                     isHistoryMode = true
                                 )
                             }
@@ -523,27 +541,33 @@ fun TripItem(
                 }
             }
 
-            if (isHistoryMode) {
-                // 歷史模式：顯示恢復按鈕
-                onArchiveClick?.let {
-                    IconButton(onClick = it) {
-                        Icon(Icons.Outlined.Unarchive, contentDescription = "恢復", tint = JapaneseColor.Primary)
+            // 分享/取消分享按鈕（一般與歷史模式都顯示）
+            onShareClick?.let { clickHandler ->
+                if (trip.isShared) {
+                    IconButton(onClick = clickHandler) {
+                        Icon(
+                            Icons.Filled.LinkOff,
+                            contentDescription = "取消分享",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                } else {
+                    IconButton(onClick = clickHandler) {
+                        Icon(Icons.Outlined.Share, contentDescription = "分享", tint = Color.Gray)
                     }
                 }
-            } else {
-                // 一般模式：編輯、分享、封存按鈕
-                onShareClick?.let {
+            }
+            // 編輯按鈕（一般與歷史模式都顯示）
+            IconButton(onClick = onEditClick) {
+                Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = Color.Gray)
+            }
+            // 封存／取消保存按鈕：歷史模式顯示 Unarchive，一般模式顯示 Archive
+            onArchiveClick?.let {
+                if (isHistoryMode) {
                     IconButton(onClick = it) {
-                        if (trip.isShared)
-                            Icon(Icons.Filled.Share, contentDescription = "取消分享", tint = JapaneseColor.Accent)
-                        else
-                            Icon(Icons.Outlined.Share, contentDescription = "分享", tint = Color.Gray)
+                        Icon(Icons.Outlined.Unarchive, contentDescription = "取消保存", tint = JapaneseColor.Primary)
                     }
-                }
-                IconButton(onClick = onEditClick) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = Color.Gray)
-                }
-                onArchiveClick?.let {
+                } else {
                     IconButton(onClick = it) {
                         Icon(Icons.Outlined.Archive, contentDescription = "封存", tint = Color.Gray)
                     }

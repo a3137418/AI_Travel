@@ -62,6 +62,7 @@ object MockData {
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
     private var userId: String = ""
+    val currentUserId: String get() = userId
     private const val TAG = "FirebaseRepo"
 
     // Feature 2: 分享排行榜
@@ -482,6 +483,8 @@ object MockData {
         }
     }
     fun updateTrip(t: Trip) {
+        val index = trips.indexOfFirst { it.id == t.id }
+        if (index >= 0) trips[index] = t  // 立即更新本地狀態，不等 Firestore 回應
         saveData("trips", t.id, t)
         refreshPhotoGallery()
         // 更新時先取消舊的，再排新的
@@ -738,16 +741,12 @@ object MockData {
             s.destination == trip.destination &&
             s.id != trip.id
         }
-        if (existing != null) {
-            val updated = existing.copy(
-                sharedByName = userProfile.value.name,
-                sharedAt = System.currentTimeMillis(),
-                events = tripEventsList
-            )
-            db.collection("shared_trips").document(existing.id).set(updated)
-            updateTrip(trip.copy(isShared = true))
-            return
-        }
+        // 若同一用戶已有重複內容的舊文件，先刪除再以 trip.id 重建，
+        // 確保 unshareTrip(trip.id) 之後能正確找到並刪除
+        val preservedCopyCount = if (existing != null) {
+            db.collection("shared_trips").document(existing.id).delete()
+            existing.copyCount
+        } else 0
 
         val shared = SharedTrip(
             id = trip.id,
@@ -760,17 +759,28 @@ object MockData {
             sharedByName = userProfile.value.name,
             sharedByUid = uid,
             sharedAt = System.currentTimeMillis(),
-            copyCount = 0,
+            copyCount = preservedCopyCount,
             events = tripEventsList
         )
         db.collection("shared_trips").document(trip.id).set(shared)
-        updateTrip(trip.copy(isShared = true))
+        // 只更新本地 isShared，不寫入 trips 文件（避免觸發 snapshot 覆蓋 isArchived）
+        // UI 的分享狀態由 sharedTrips 推導，無需依賴 trip.isShared
+        val idx = trips.indexOfFirst { it.id == trip.id }
+        if (idx >= 0) trips[idx] = trips[idx].copy(isShared = true)
     }
 
     fun unshareTrip(tripId: String) {
-        db.collection("shared_trips").document(tripId).delete()
         val trip = getTrip(tripId) ?: return
-        updateTrip(trip.copy(isShared = false))
+        // 以 tripId 為優先，若找不到則透過名稱+目的地查詢（防止舊有 ID 不一致問題）
+        val docId = if (sharedTrips.any { it.id == tripId }) {
+            tripId
+        } else {
+            sharedTrips.find { it.sharedByUid == userId && it.tripName == trip.name && it.destination == trip.destination }?.id ?: tripId
+        }
+        db.collection("shared_trips").document(docId).delete()
+        // 只更新本地 isShared，不寫入 trips 文件（避免觸發 snapshot 覆蓋 isArchived）
+        val idx = trips.indexOfFirst { it.id == tripId }
+        if (idx >= 0) trips[idx] = trips[idx].copy(isShared = false)
     }
 
     fun cleanupOwnDuplicateSharedTrips() {
