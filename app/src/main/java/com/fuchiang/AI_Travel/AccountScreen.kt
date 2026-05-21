@@ -217,6 +217,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     // ✅ 新增：控制忘記密碼 Dialog 的狀態
     var showForgotPasswordDialog by remember { mutableStateOf(false) }
+    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
     // Google Login
     val googleSignInLauncher = rememberLauncherForActivityResult(
@@ -629,7 +630,23 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                             fontWeight = FontWeight.Medium
                         )
                     }
+
+                    // 隱私權政策連結
+                    TextButton(
+                        onClick = { showPrivacyPolicyDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "查看隱私權政策",
+                            color = Color.Gray,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
+            }
+
+            if (showPrivacyPolicyDialog) {
+                PrivacyPolicyDialog(onDismiss = { showPrivacyPolicyDialog = false })
             }
 
             Spacer(Modifier.height(32.dp))

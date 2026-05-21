@@ -21,6 +21,10 @@ val openAiApiKey = localProperties.getProperty("OPENAI_API_KEY") ?: ""
 val geminiApiKey = localProperties.getProperty("GEMINI_API_KEY") ?: ""
 
 val mapsapikey = localProperties.getProperty("MAPS_API_KEY") ?: ""
+val keystorePath = localProperties.getProperty("KEYSTORE_PATH") ?: ""
+val keystorePassword = localProperties.getProperty("KEYSTORE_PASSWORD") ?: ""
+val keyAlias = localProperties.getProperty("KEY_ALIAS") ?: ""
+val keyPassword = localProperties.getProperty("KEY_PASSWORD") ?: ""
 
 
 // ✅ 強制解析策略
@@ -62,11 +66,21 @@ android {
         manifestPlaceholders["MAPS_API_KEY"] = mapsapikey
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(keystorePath)
+            storePassword = keystorePassword
+            keyAlias = keyAlias
+            keyPassword = keyPassword
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             ndk.debugSymbolLevel = "FULL"
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

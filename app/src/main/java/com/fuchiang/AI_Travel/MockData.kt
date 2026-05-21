@@ -109,7 +109,9 @@ object MockData {
             if (currentUser != null) {
                 userId = currentUser.uid
                 startListening()
-
+            } else {
+                // 遊客也能看到排行榜（公開集合，不需登入）
+                startListeningSharedTrips()
             }
             // ✅ [新增] 讀取一般設定
             isNotificationsEnabled.value = prefs.getBoolean(KEY_NOTIF, true)
@@ -169,6 +171,8 @@ object MockData {
         trips.clear(); tickets.clear(); expenses.clear(); tripEvents.clear(); packingList.clear(); allUserPhotos.clear()
         sharedTrips.clear()
         userProfile.value = UserProfile("載入中...", "")
+        // 排行榜是公開資料，遊客也需要看到，登出後重新啟動監聽
+        if (::db.isInitialized) startListeningSharedTrips()
     }
 
     private fun startListening() {
@@ -219,6 +223,8 @@ object MockData {
         )
         // 9. 分享排行榜 (頂層公開集合)
         startListeningSharedTrips()
+        // 清除自己舊有的重複分享文件（一次性修復）
+        cleanupOwnDuplicateSharedTrips()
 
         // 8. Profile (修改：加強同步邏輯)
         listeners.add(userRef.collection("profile").document("me").addSnapshotListener { s, _ ->
@@ -702,10 +708,20 @@ object MockData {
         sharedTripsListener = db.collection("shared_trips")
             .orderBy("copyCount", Query.Direction.DESCENDING)
             .limit(20)
-            .addSnapshotListener { s, _ ->
+            .addSnapshotListener { s, error ->
+                if (error != null) {
+                    Log.e(TAG, "排行榜讀取失敗（可能是 Firestore 規則未允許未認證讀取）: ${error.message}")
+                    return@addSnapshotListener
+                }
                 val list = s?.toObjects(SharedTrip::class.java) ?: emptyList()
+                // 同一用戶相同名稱+目的地只保留 copyCount 最高的，過濾舊有重複
+                val deduplicated = list
+                    .groupBy { "${it.sharedByUid}|${it.tripName}|${it.destination}" }
+                    .map { (_, group) -> group.maxByOrNull { it.copyCount } !! }
+                    .sortedByDescending { it.copyCount }
                 sharedTrips.clear()
-                sharedTrips.addAll(list)
+                sharedTrips.addAll(deduplicated)
+                Log.d(TAG, "排行榜更新：原始 ${list.size} 筆，去重後 ${deduplicated.size} 筆")
             }
     }
 
@@ -713,6 +729,26 @@ object MockData {
         if (userId.isEmpty()) return
         val uid = auth.currentUser?.uid ?: return
         val tripEventsList = tripEvents.filter { it.tripId == trip.id }
+
+        // 若同一用戶已有相同名稱+目的地的分享（例如複製後再分享），
+        // 更新那份文件並保留 copyCount，而非建立重複文件
+        val existing = sharedTrips.find { s ->
+            s.sharedByUid == uid &&
+            s.tripName == trip.name &&
+            s.destination == trip.destination &&
+            s.id != trip.id
+        }
+        if (existing != null) {
+            val updated = existing.copy(
+                sharedByName = userProfile.value.name,
+                sharedAt = System.currentTimeMillis(),
+                events = tripEventsList
+            )
+            db.collection("shared_trips").document(existing.id).set(updated)
+            updateTrip(trip.copy(isShared = true))
+            return
+        }
+
         val shared = SharedTrip(
             id = trip.id,
             tripName = trip.name,
@@ -735,6 +771,26 @@ object MockData {
         db.collection("shared_trips").document(tripId).delete()
         val trip = getTrip(tripId) ?: return
         updateTrip(trip.copy(isShared = false))
+    }
+
+    fun cleanupOwnDuplicateSharedTrips() {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("shared_trips")
+            .whereEqualTo("sharedByUid", uid)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                val ownDocs = snapshot.toObjects(SharedTrip::class.java)
+                // 同名稱+目的地分組，每組只留 copyCount 最高的
+                ownDocs.groupBy { "${it.tripName}|${it.destination}" }
+                    .filter { (_, group) -> group.size > 1 }
+                    .forEach { (_, group) ->
+                        val keep = group.maxByOrNull { it.copyCount }!!
+                        group.filter { it.id != keep.id }.forEach { dup ->
+                            db.collection("shared_trips").document(dup.id).delete()
+                            Log.d(TAG, "清除重複分享：${dup.tripName} (id=${dup.id})")
+                        }
+                    }
+            }
     }
 
     fun copySharedTrip(shared: SharedTrip) {
