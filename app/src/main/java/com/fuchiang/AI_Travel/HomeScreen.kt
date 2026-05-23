@@ -156,6 +156,19 @@ fun SharedTripLeaderboardSection() {
     val context = LocalContext.current
     var selectedSharedTrip by remember { mutableStateOf<SharedTrip?>(null) }
 
+    // 深層連結自動開啟：等 sharedTrips 載入後尋找目標行程
+    val pendingId = MockData.pendingDeepLinkTripId.value
+    LaunchedEffect(pendingId, sharedTrips.size) {
+        if (pendingId != null) {
+            val target = sharedTrips.find { it.id == pendingId }
+            if (target != null) {
+                selectedSharedTrip = target
+                MockData.pendingDeepLinkTripId.value = null   // 消費後清除
+            }
+            // 若尚未載入則等 sharedTrips 更新後再次觸發
+        }
+    }
+
     // 詳細對話框
     selectedSharedTrip?.let { shared ->
         SharedTripDetailDialog(

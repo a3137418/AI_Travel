@@ -625,7 +625,7 @@ private fun SaveSection(
 
 // ===== 輔助函式 =====
 
-private fun launchCamera(
+fun launchCamera(
     context: android.content.Context,
     uriState: androidx.compose.runtime.MutableState<Uri?>,
     launcher: androidx.activity.result.ActivityResultLauncher<Uri>
@@ -638,7 +638,7 @@ private fun launchCamera(
 }
 
 @Suppress("DEPRECATION")
-private fun uriToBitmap(context: android.content.Context, uri: Uri): Bitmap? {
+fun uriToBitmap(context: android.content.Context, uri: Uri): Bitmap? {
     return try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             ImageDecoder.decodeBitmap(

@@ -67,6 +67,8 @@ object MockData {
 
     // Feature 2: 分享排行榜
     val sharedTrips = mutableStateListOf<SharedTrip>()
+    // 深層連結待處理的行程 ID（從外部連結開啟時設定，HomeScreen 消費後清除）
+    val pendingDeepLinkTripId = androidx.compose.runtime.mutableStateOf<String?>(null)
     private var sharedTripsListener: com.google.firebase.firestore.ListenerRegistration? = null
 
     // 監聽器 (用於登出時移除)

@@ -46,14 +46,27 @@ import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.UUID
 
+// 產生可分享的深層連結（Android Intent URL，Chrome 自動處理：有 App 開 App，沒有開 Play Store）
+private fun buildShareLink(tripId: String): String {
+    val playStore = "https://play.google.com/store/apps/details?id=com.fuchiang.AI_Travel"
+    return "intent://shared/$tripId#Intent;" +
+           "scheme=aitravel;" +
+           "package=com.fuchiang.AI_Travel;" +
+           "S.browser_fallback_url=${android.net.Uri.encode(playStore)};" +
+           "end"
+}
+
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun TripsScreen(onTripClick: (String) -> Unit) {
+    val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     // 控制 Dialog 狀態
     var showFormDialog by remember { mutableStateOf(false) }
     var editingTrip by remember { mutableStateOf<Trip?>(null) }
+    // 已分享行程的外部分享選單
+    var tripForShareMenu by remember { mutableStateOf<Trip?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
     val tabs = listOf("列表模式", "月曆模式", "歷史紀錄")
@@ -66,12 +79,52 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
     }
     val archivedTrips = MockData.trips.filter { it.isArchived }
 
-    // 以 sharedTrips 為真實來源推導已分享的行程 ID，
-    // 避免依賴 trip.isShared（Kotlin is-prefix boolean 在 Firestore 序列化可能不穩定）
+    // 以 sharedTrips 為真實來源推導已分享的行程 ID
     val sharedTripIds = MockData.sharedTrips
         .filter { it.sharedByUid == MockData.currentUserId }
         .map { it.id }
         .toSet()
+
+    // 已分享行程的操作選單（分享連結 / 取消分享）
+    tripForShareMenu?.let { trip ->
+        AlertDialog(
+            onDismissRequest = { tripForShareMenu = null },
+            title = { Text("「${trip.name}」已分享", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val link = buildShareLink(trip.id)
+                            val text = "✈️ 我在 AI Travel 分享了行程「${trip.name}」！\n\n點擊連結查看（請用 Chrome 開啟）：\n$link\n\n（尚未安裝？連結將引導您前往 Google Play 下載 AI Travel）"
+                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, text)
+                            }
+                            context.startActivity(android.content.Intent.createChooser(intent, "分享行程連結"))
+                            tripForShareMenu = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
+                    ) {
+                        Icon(Icons.Filled.Share, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("分享連結給朋友")
+                    }
+                    OutlinedButton(
+                        onClick = { MockData.unshareTrip(trip.id); tripForShareMenu = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Icon(Icons.Filled.LinkOff, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("取消分享至排行榜")
+                    }
+                }
+            },
+            confirmButton = { TextButton({ tripForShareMenu = null }) { Text("關閉") } },
+            containerColor = JapaneseColor.Surface
+        )
+    }
 
     // 顯示新增/編輯 Dialog
     if (showFormDialog) {
@@ -163,7 +216,7 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                                 },
                                 onArchiveClick = { MockData.archiveTrip(trip.id) },
                                 onShareClick = {
-                                    if (isShared) MockData.unshareTrip(trip.id)
+                                    if (isShared) tripForShareMenu = trip  // 已分享→開選單
                                     else MockData.shareTrip(trip)
                                 }
                             )
@@ -252,7 +305,7 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                                     },
                                     onArchiveClick = { MockData.unarchiveTrip(trip.id) },
                                     onShareClick = {
-                                        if (isShared) MockData.unshareTrip(trip.id)
+                                        if (isShared) tripForShareMenu = trip  // 已分享→開選單
                                         else MockData.shareTrip(trip)
                                     },
                                     isHistoryMode = true

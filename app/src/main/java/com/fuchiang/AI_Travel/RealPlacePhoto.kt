@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.google.android.gms.tasks.Task
 import com.google.android.libraries.places.api.Places
 import com.google.android.libraries.places.api.model.AutocompleteSessionToken
@@ -30,83 +31,178 @@ import com.google.android.libraries.places.api.model.Place as GooglePlace
 import com.google.android.libraries.places.api.net.FetchPhotoRequest
 import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+
+private const val TAG = "RealPlacePhoto"
+
+// ── 快取設定 ──────────────────────────────────────────────
+// Firestore 集合（平坦索引，單次讀取即可查找）
+private const val CACHE_COLLECTION = "place_photo_cache"
+// Storage 根路徑（實際照片依 country/city 分層存放）
+private const val STORAGE_ROOT = "place_photos"
+
+/**
+ * 將地點名稱正規化為合法的 Firestore 文件 ID / Storage 路徑片段。
+ * 保留中日韓文字、英文、數字，其餘取代為底線。
+ */
+private fun normalize(text: String): String =
+    text.trim()
+        .lowercase()
+        .replace(Regex("[\\s/\\\\:*?\"<>|.]+"), "_")
+        .replace(Regex("_+"), "_")
+        .trimEnd('_')
+        .take(80)
+        .ifBlank { "unknown" }
+
+/** 從 Places API AddressComponents 萃取國家名稱（英文小寫） */
+private fun extractCountry(place: GooglePlace): String {
+    val components = place.addressComponents?.asList() ?: return "unknown"
+    return components
+        .firstOrNull { it.types.contains("country") }
+        ?.name
+        ?.let { normalize(it) }
+        ?: "unknown"
+}
+
+/** 從 AddressComponents 萃取城市（locality 或行政區） */
+private fun extractCity(place: GooglePlace, fallback: String): String {
+    val components = place.addressComponents?.asList() ?: return normalize(fallback)
+    val city = components.firstOrNull {
+        it.types.contains("locality") ||
+        it.types.contains("administrative_area_level_1") ||
+        it.types.contains("administrative_area_level_2")
+    }?.name
+    return if (!city.isNullOrBlank()) normalize(city) else normalize(fallback)
+}
+
+// ──────────────────────────────────────────────────────────
 
 @Composable
 fun RealPlacePhoto(
     placeName: String,
     location: String,
-    photoIndex: Int = 0, // 指定要拿第幾張
+    photoIndex: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var photoBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    // ✅ 檢查 Places 是否已初始化 (代表是否有 Key)
+    var photoUrl    by remember(placeName, location) { mutableStateOf<String?>(null) }
+    var photoBitmap by remember(placeName, location) { mutableStateOf<Bitmap?>(null) }
+    var isLoading   by remember(placeName, location) { mutableStateOf(true) }
     val isPlacesReady = Places.isInitialized()
-    // 用來監聽變化
+
     LaunchedEffect(placeName, location, photoIndex) {
-        if (!isPlacesReady) {
-            isLoading = false
-            return@LaunchedEffect
-        }
-        isLoading = true
+        if (!isPlacesReady) { isLoading = false; return@LaunchedEffect }
+        isLoading   = true
+        photoUrl    = null
         photoBitmap = null
 
         withContext(Dispatchers.IO) {
             try {
-                if (!Places.isInitialized()) {
-                    // 確保初始化
+                val cacheKey = normalize(placeName)   // Firestore 文件 ID
+                val db       = FirebaseFirestore.getInstance()
+                val docRef   = db.collection(CACHE_COLLECTION).document(cacheKey)
+
+                // ── 步驟 1：查詢 Firestore 快取 ──────────────────────
+                val snap = docRef.get().await()
+                val cachedUrl = snap.getString("url")
+                if (!cachedUrl.isNullOrBlank()) {
+                    Log.d(TAG, "快取命中 [$cacheKey] country=${snap.getString("country")} city=${snap.getString("city")}")
+                    photoUrl  = cachedUrl
+                    isLoading = false
+                    return@withContext
                 }
+
+                // ── 步驟 2：Places API 搜尋 Place ID ─────────────────
+                Log.d(TAG, "快取未命中，呼叫 Places API [$cacheKey]")
                 val placesClient = Places.createClient(context)
+                val cleanName    = placeName
+                    .replace("參觀", "").replace("前往", "").replace("品嚐", "").trim()
+                val query = "$cleanName $location".trim()
 
-                // 1. 搜尋 Place ID
-                // 簡單過濾掉常見的動詞，提高搜尋成功率
-                val cleanName = placeName.replace("參觀", "").replace("前往", "").replace("品嚐", "").trim()
-                val query = "$cleanName $location"
+                val findResp = placesClient.findAutocompletePredictions(
+                    FindAutocompletePredictionsRequest.builder()
+                        .setSessionToken(AutocompleteSessionToken.newInstance())
+                        .setQuery(query)
+                        .build()
+                ).await()
 
-                val token = AutocompleteSessionToken.newInstance()
-                val findRequest = FindAutocompletePredictionsRequest.builder()
-                    .setSessionToken(token)
-                    .setQuery(query)
-                    .build()
-
-                val findResponse = placesClient.findAutocompletePredictions(findRequest).await()
-
-                if (findResponse.autocompletePredictions.isNotEmpty()) {
-                    val placeId = findResponse.autocompletePredictions[0].placeId
-
-                    // 2. 獲取照片 Metadata
-                    val placeRequest = FetchPlaceRequest.builder(placeId, listOf(GooglePlace.Field.PHOTO_METADATAS)).build()
-                    val placeResponse = placesClient.fetchPlace(placeRequest).await()
-
-                    val metadataList = placeResponse.place.photoMetadatas
-
-                    // 🔥 修正邏輯：嘗試取得指定 index 的照片，如果沒有，就拿第一張 (index 0) 當作備用
-                    val targetIndex = if (!metadataList.isNullOrEmpty() && photoIndex < metadataList.size) photoIndex else 0
-
-                    val photoMetadata = if (!metadataList.isNullOrEmpty()) metadataList[targetIndex] else null
-
-                    if (photoMetadata != null) {
-                        // 3. 下載真實照片
-                        val photoRequest = FetchPhotoRequest.builder(photoMetadata)
-                            .setMaxWidth(800)
-                            .setMaxHeight(600)
-                            .build()
-                        val photoResponse = placesClient.fetchPhoto(photoRequest).await()
-                        photoBitmap = photoResponse.bitmap
-                    }
-                } else {
-                    Log.w("RealPlacePhoto", "找不到地點: $query")
+                if (findResp.autocompletePredictions.isEmpty()) {
+                    Log.w(TAG, "找不到地點: $query")
+                    isLoading = false
+                    return@withContext
                 }
+
+                // ── 步驟 3：取得照片 Metadata + 地址組件 ─────────────
+                val placeId = findResp.autocompletePredictions[0].placeId
+                val placeResp = placesClient.fetchPlace(
+                    FetchPlaceRequest.builder(
+                        placeId,
+                        listOf(
+                            GooglePlace.Field.PHOTO_METADATAS,
+                            GooglePlace.Field.ADDRESS_COMPONENTS  // 用於萃取國家/城市
+                        )
+                    ).build()
+                ).await()
+
+                val place        = placeResp.place
+                val country      = extractCountry(place)            // e.g. "japan"
+                val city         = extractCity(place, location)     // e.g. "tokyo"
+                val metadataList = place.photoMetadatas
+
+                val targetIndex   = if (!metadataList.isNullOrEmpty() && photoIndex < metadataList.size) photoIndex else 0
+                val photoMetadata = metadataList?.getOrNull(targetIndex)
+                    ?: run { Log.w(TAG, "無照片 Metadata: $query"); isLoading = false; return@withContext }
+
+                // ── 步驟 4：下載 Bitmap ───────────────────────────────
+                val photoResp = placesClient.fetchPhoto(
+                    FetchPhotoRequest.builder(photoMetadata)
+                        .setMaxWidth(800).setMaxHeight(600).build()
+                ).await()
+                val bitmap = photoResp.bitmap
+
+                // 立即顯示 bitmap，不等上傳完成
+                photoBitmap = bitmap
+                isLoading   = false
+
+                // ── 步驟 5：上傳至 Firebase Storage（依國家/城市分層）──
+                // 路徑格式：place_photos/{country}/{city}/{place_key}.jpg
+                val storagePath = "$STORAGE_ROOT/$country/$city/$cacheKey.jpg"
+                val storage     = FirebaseStorage.getInstance()
+                val storageRef  = storage.reference.child(storagePath)
+
+                val baos = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+                storageRef.putBytes(baos.toByteArray()).await()
+                val downloadUrl = storageRef.downloadUrl.await().toString()
+
+                Log.d(TAG, "已上傳 $storagePath")
+
+                // ── 步驟 6：寫入 Firestore 快取索引 ──────────────────
+                docRef.set(
+                    mapOf(
+                        "url"         to downloadUrl,
+                        "placeName"   to placeName,
+                        "country"     to country,
+                        "city"        to city,
+                        "storagePath" to storagePath,
+                        "cachedAt"    to System.currentTimeMillis()
+                    )
+                ).await()
+
+                Log.d(TAG, "快取已建立 [$cacheKey] → $country/$city")
+                photoUrl    = downloadUrl
+                photoBitmap = null   // 釋放記憶體，改由 Coil 透過 URL 顯示
+
             } catch (e: Exception) {
-                e.printStackTrace()
-            } finally {
+                Log.e(TAG, "載入失敗 [$placeName]: ${e.message}")
                 isLoading = false
             }
         }
@@ -116,20 +212,24 @@ fun RealPlacePhoto(
         modifier = modifier.background(Color(0xFFEEEEEE)),
         contentAlignment = Alignment.Center
     ) {
-        if (photoBitmap != null) {
-            Image(
-                bitmap = photoBitmap!!.asImageBitmap(),
+        when {
+            photoUrl != null -> AsyncImage(
+                model              = photoUrl,
                 contentDescription = placeName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                contentScale       = ContentScale.Crop,
+                modifier           = Modifier.fillMaxSize()
             )
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            photoBitmap != null -> Image(
+                bitmap             = photoBitmap!!.asImageBitmap(),
+                contentDescription = placeName,
+                contentScale       = ContentScale.Crop,
+                modifier           = Modifier.fillMaxSize()
+            )
+            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!isPlacesReady) {
-                    // ✅ 顯示提示：請設定 Key
                     Icon(Icons.Outlined.KeyOff, null, tint = Color.Gray)
                     Text("需設定 Key", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                }else if (isLoading) {
+                } else if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Gray, strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Outlined.Image, null, tint = Color.Gray)
@@ -139,8 +239,6 @@ fun RealPlacePhoto(
     }
 }
 
-// ⚠️ 注意：如果你在 Components.kt 已經定義過 await()，請把下面這個函式刪除，避免「重複定義」錯誤。
-// 如果這個檔案是獨立的且 Components.kt 沒引用它，保留著比較保險。
 private suspend fun <T> Task<T>.await(): T = suspendCoroutine { cont ->
     addOnSuccessListener { cont.resume(it) }
     addOnFailureListener { cont.resumeWithException(it) }

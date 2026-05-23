@@ -1,7 +1,9 @@
 package com.fuchiang.AI_Travel
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -525,7 +527,7 @@ fun DayExpenseCard(
     }
 }
 
-// --- ✅ 新增 Dialog (含日期選擇器) ---
+// --- ✅ 新增 Dialog (含日期選擇器 + 拍照掃描) ---
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddExpenseDialog(
@@ -533,6 +535,8 @@ fun AddExpenseDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Double, String, String, String) -> Unit
 ) {
+    val context = LocalContext.current
+
     var title by remember { mutableStateOf("") }
     var amountStr by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("餐飲") }
@@ -540,32 +544,44 @@ fun AddExpenseDialog(
     val categories = listOf("餐飲", "住宿", "交通", "購物", "景點", "其他")
     val allCurrencies = MockData.exchangeRates.value.keys.toList().sorted()
 
-    // ✅ 日期選擇器狀態
+    // 日期（var，可被 OCR 覆寫）
+    var formattedDate by remember { mutableStateOf(SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())) }
     var showDatePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState(
-        initialSelectedDateMillis = System.currentTimeMillis()
-    )
-    val formattedDate = datePickerState.selectedDateMillis?.let {
-        SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(it))
-    } ?: SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis())
 
-    // ✅ 日期選擇器 Dialog
+    // 掃描器狀態
+    var showScanner by remember { mutableStateOf(false) }
+
+    // 掃描完成後填入欄位
+    if (showScanner) {
+        CameraReceiptScannerDialog(
+            onDismiss = { showScanner = false },
+            onScanned = { result ->
+                showScanner = false
+                if (result.title.isNotBlank()) title = result.title
+                if (result.amount > 0) amountStr = InvoiceOcrHelper.formatAmount(result.amount)
+                if (result.currency.isNotBlank()) selectedCurrency = result.currency
+                if (result.category.isNotBlank()) selectedCategory = result.category
+                if (result.date.isNotBlank()) formattedDate = result.date
+            }
+        )
+    }
+
     if (showDatePicker) {
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("確定", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary)
-                }
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        formattedDate = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(it))
+                    }
+                    showDatePicker = false
+                }) { Text("確定", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("取消", color = JapaneseColor.TextSecondary)
-                }
+                TextButton(onClick = { showDatePicker = false }) { Text("取消", color = JapaneseColor.TextSecondary) }
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        ) { DatePicker(state = datePickerState) }
     }
 
     AlertDialog(
@@ -576,17 +592,28 @@ fun AddExpenseDialog(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // ✅ 日期選擇欄位
+                // 掃描發票按鈕
+                OutlinedButton(
+                    onClick = { showScanner = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    border = BorderStroke(1.dp, JapaneseColor.Accent),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = JapaneseColor.Accent)
+                ) {
+                    Icon(Icons.Filled.CameraAlt, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("掃描發票自動填入")
+                }
+
+                HorizontalDivider(color = JapaneseColor.Divider)
+
+                // 日期選擇欄位
                 Text("日期", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
                 OutlinedCard(
                     onClick = { showDatePicker = true },
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.outlinedCardColors(containerColor = JapaneseColor.Surface)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CalendarToday, contentDescription = null, tint = JapaneseColor.Primary)
                         Spacer(Modifier.width(12.dp))
                         Text(formattedDate, color = JapaneseColor.TextPrimary)

@@ -1,5 +1,6 @@
 package com.fuchiang.AI_Travel
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -87,13 +88,29 @@ class MainActivity : ComponentActivity() {
                 requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+        // 處理啟動時的深層連結
+        handleDeepLink(intent)
+
         setContent {
             TravelMateTheme {
                 MainApp()
             }
         }
+    }
 
+    // App 已在執行中，從外部連結喚起時觸發
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleDeepLink(intent)
+    }
 
+    // 解析 aitravel://shared/{tripId} 並存入 MockData
+    private fun handleDeepLink(intent: Intent) {
+        val data = intent.data ?: return
+        if (data.scheme == "aitravel" && data.host == "shared") {
+            val tripId = data.lastPathSegment?.takeIf { it.isNotBlank() } ?: return
+            MockData.pendingDeepLinkTripId.value = tripId
+        }
     }
 }
 
@@ -112,6 +129,17 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector,
 fun MainApp() {
     val navController = rememberNavController()
     val bottomNavItems = listOf(Screen.Home, Screen.Trips, Screen.Tickets, Screen.Expense, Screen.Account)
+
+    // 收到深層連結時，自動跳至首頁（排行榜所在處）
+    val pendingTripId = MockData.pendingDeepLinkTripId.value
+    LaunchedEffect(pendingTripId) {
+        if (pendingTripId != null) {
+            navController.navigate(Screen.Home.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     // ⚠️ 測試用，確認 Crashlytics 後請刪除
     androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
