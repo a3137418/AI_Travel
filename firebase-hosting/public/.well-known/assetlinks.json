@@ -1,0 +1,11 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.fuchiang.AI_Travel",
+    "sha256_cert_fingerprints": [
+      "65:C4:A1:2A:9D:DD:06:E9:B6:5F:03:3B:75:C3:90:C3:8F:50:3A:51:60:5B:DC:BA:A2:9A:9F:7D:99:6F:C1:21",
+      "CB:B0:79:88:D3:83:91:F3:9D:EC:A3:DD:71:FA:02:13:16:4E:B9:73:34:25:53:64:85:E7:6B:C5:2D:8B:91:FE"
+    ]
+  }
+}]

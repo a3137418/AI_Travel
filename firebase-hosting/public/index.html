@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Travel - 行程分享</title>
+    <meta name="description" content="AI Travel 行程分享">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+            display: flex; align-items: center; justify-content: center;
+            min-height: 100vh; padding: 20px;
+        }
+        .card {
+            background: white; border-radius: 20px; padding: 36px 28px;
+            text-align: center; max-width: 380px; width: 100%;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+        }
+        .icon { font-size: 56px; margin-bottom: 16px; display: block; }
+        h1 { font-size: 22px; color: #1a1a1a; margin-bottom: 8px; font-weight: 700; }
+        .subtitle { font-size: 13px; color: #999; margin-bottom: 24px; }
+        p { font-size: 15px; color: #555; margin-bottom: 24px; line-height: 1.6; }
+        .btn {
+            display: block; width: 100%; padding: 14px 20px;
+            border-radius: 12px; text-decoration: none;
+            font-size: 16px; font-weight: 600; margin-bottom: 12px;
+            transition: opacity 0.2s; cursor: pointer;
+        }
+        .btn:active { opacity: 0.8; }
+        .btn-primary { background: #E53935; color: white; }
+        .btn-secondary {
+            background: white; color: #333;
+            border: 1.5px solid #e0e0e0;
+        }
+        .hidden { display: none; }
+        .spinner {
+            width: 36px; height: 36px; margin: 0 auto 16px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #E53935;
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <span class="icon">✈️</span>
+        <h1>AI Travel</h1>
+        <p class="subtitle">行程分享</p>
+
+        <div id="loadingView">
+            <div class="spinner"></div>
+            <p>正在開啟行程，請稍候...</p>
+        </div>
+
+        <div id="actionView" class="hidden">
+            <p id="actionMsg">如果應用程式未自動開啟，請點選下方按鈕：</p>
+            <a id="openBtn" class="btn btn-primary hidden" href="#">在 AI Travel 中開啟</a>
+            <a id="storeBtn" class="btn btn-secondary hidden"
+               href="https://play.google.com/store/apps/details?id=com.fuchiang.AI_Travel">
+                前往 Google Play 下載
+            </a>
+        </div>
+    </div>
+
+    <script>
+        var parts = window.location.pathname.replace(/\/$/, '').split('/');
+        var tripId = parts[parts.length - 1];
+        var appUrl = 'aitravel://shared/' + tripId;
+        var storeUrl = 'https://play.google.com/store/apps/details?id=com.fuchiang.AI_Travel';
+
+        var loadingView = document.getElementById('loadingView');
+        var actionView  = document.getElementById('actionView');
+        var actionMsg   = document.getElementById('actionMsg');
+        var openBtn     = document.getElementById('openBtn');
+        var storeBtn    = document.getElementById('storeBtn');
+
+        function showFallback(withOpenBtn) {
+            loadingView.classList.add('hidden');
+            actionView.classList.remove('hidden');
+            if (withOpenBtn) {
+                openBtn.classList.remove('hidden');
+                storeBtn.classList.remove('hidden');
+            } else {
+                actionMsg.textContent = 'AI Travel 目前僅支援 Android 裝置';
+                storeBtn.classList.remove('hidden');
+            }
+        }
+
+        var isAndroid = /android/i.test(navigator.userAgent);
+        var hasTrip = tripId && tripId !== 'shared';
+
+        if (isAndroid && hasTrip) {
+            openBtn.href = appUrl;
+
+            // Android Intent URL：
+            //  ・已安裝 App → 直接開啟並跳到排行榜的該行程詳情
+            //  ・未安裝 App → Chrome 會自動改開 browser_fallback_url（Google Play 下載頁）
+            var intentUrl = 'intent://shared/' + encodeURIComponent(tripId) +
+                '#Intent;scheme=aitravel;package=com.fuchiang.AI_Travel;' +
+                'S.browser_fallback_url=' + encodeURIComponent(storeUrl) + ';end';
+            window.location.href = intentUrl;
+
+            // 部分瀏覽器（LINE / FB 內建瀏覽器）不支援 Intent URL：
+            // 2.5 秒後若頁面仍在前景，就顯示手動按鈕
+            var timer = setTimeout(function () {
+                showFallback(true);
+            }, 2500);
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) clearTimeout(timer);
+            });
+        } else {
+            showFallback(isAndroid);
+        }
+    </script>
+</body>
+</html>
