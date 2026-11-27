@@ -23,8 +23,8 @@ val geminiApiKey = localProperties.getProperty("GEMINI_API_KEY") ?: ""
 val mapsapikey = localProperties.getProperty("MAPS_API_KEY") ?: ""
 val keystorePath = localProperties.getProperty("KEYSTORE_PATH") ?: ""
 val keystorePassword = localProperties.getProperty("KEYSTORE_PASSWORD") ?: ""
-val keyAlias = localProperties.getProperty("KEY_ALIAS") ?: ""
-val keyPassword = localProperties.getProperty("KEY_PASSWORD") ?: ""
+val releaseKeyAlias = localProperties.getProperty("KEY_ALIAS") ?: ""
+val releaseKeyPassword = localProperties.getProperty("KEY_PASSWORD") ?: ""
 
 
 // ✅ 強制解析策略
@@ -70,8 +70,8 @@ android {
         create("release") {
             storeFile = file(keystorePath)
             storePassword = keystorePassword
-            keyAlias = keyAlias
-            keyPassword = keyPassword
+            keyAlias = releaseKeyAlias   // 外層變數不能也叫 keyAlias，否則會指到自己（null）導致簽署 NPE
+            keyPassword = releaseKeyPassword
         }
     }
 
