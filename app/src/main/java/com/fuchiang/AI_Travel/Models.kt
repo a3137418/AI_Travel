@@ -16,8 +16,10 @@ data class Trip(
     val coverEmoji: String = "✈️",
     val totalBudget: Double = 0.0,
     val customCoverUrl: String? = "", // 自訂封面 (無值則抓 Google)
-    val isArchived: Boolean = false,  // 歷史封存
-    val isShared: Boolean = false     // 已分享至排行榜
+    // ⚠️ 必須用 var：Firestore 讀取時要靠 setArchived()/setShared() 才能把值寫回，
+    //    用 val 的話每次從雲端重新載入都會變回 false（歷史紀錄消失的原因）
+    var isArchived: Boolean = false,  // 歷史封存
+    var isShared: Boolean = false     // 已分享至排行榜
 ) {
     fun getStartDate(): Date? {
         return try {
@@ -37,11 +39,11 @@ data class Ticket(
     val route: String = "",
     val date: String = "",
     val provider: String = "",
-    val isExpired: Boolean = false,
+    var isExpired: Boolean = false,
     val seat: String = "尚未劃位",
     val price: Double = 0.0,
     val currency: String = "TWD",
-    val isArchived: Boolean = false   // 歷史封存
+    var isArchived: Boolean = false   // 歷史封存（var：Firestore 才能正確讀回）
 )
 
 enum class TicketType { FLIGHT, TRAIN, BUS }
@@ -54,7 +56,7 @@ data class Expense(
     val currency: String = "TWD",
     val category: String = "其他",
     val date: String = "",
-    val isArchived: Boolean = false   // 歷史封存
+    var isArchived: Boolean = false   // 歷史封存（var：Firestore 才能正確讀回）
 )
 
 // ===== 1. TripEvent 數據類別修改 =====

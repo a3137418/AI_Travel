@@ -156,16 +156,18 @@ fun SharedTripLeaderboardSection() {
     val context = LocalContext.current
     var selectedSharedTrip by remember { mutableStateOf<SharedTrip?>(null) }
 
-    // 深層連結自動開啟：等 sharedTrips 載入後尋找目標行程
+    // 深層連結自動開啟：直接依 ID 讀取該分享行程（不受排行榜前 20 名限制，遊客也能看）
     val pendingId = MockData.pendingDeepLinkTripId.value
-    LaunchedEffect(pendingId, sharedTrips.size) {
+    LaunchedEffect(pendingId) {
         if (pendingId != null) {
-            val target = sharedTrips.find { it.id == pendingId }
-            if (target != null) {
-                selectedSharedTrip = target
+            MockData.fetchSharedTrip(pendingId) { target ->
+                if (target != null) {
+                    selectedSharedTrip = target
+                } else {
+                    Toast.makeText(context, "找不到這個分享行程，可能已被取消分享", Toast.LENGTH_LONG).show()
+                }
                 MockData.pendingDeepLinkTripId.value = null   // 消費後清除
             }
-            // 若尚未載入則等 sharedTrips 更新後再次觸發
         }
     }
 
@@ -175,9 +177,14 @@ fun SharedTripLeaderboardSection() {
             shared = shared,
             onDismiss = { selectedSharedTrip = null },
             onCopy = {
-                MockData.copySharedTrip(shared)
-                selectedSharedTrip = null
-                Toast.makeText(context, "已複製「${shared.tripName}」到您的行程！", Toast.LENGTH_SHORT).show()
+                if (MockData.currentUserId.isEmpty()) {
+                    // 遊客可以瀏覽排行榜，但複製行程需要登入
+                    Toast.makeText(context, "請先到「帳號」頁登入，才能複製行程", Toast.LENGTH_LONG).show()
+                } else {
+                    MockData.copySharedTrip(shared)
+                    selectedSharedTrip = null
+                    Toast.makeText(context, "已複製「${shared.tripName}」到您的行程！", Toast.LENGTH_SHORT).show()
+                }
             }
         )
     }

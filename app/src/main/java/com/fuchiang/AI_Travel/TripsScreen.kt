@@ -46,14 +46,9 @@ import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.UUID
 
-// 產生可分享的深層連結（Android Intent URL，Chrome 自動處理：有 App 開 App，沒有開 Play Store）
-private fun buildShareLink(tripId: String): String {
-    val playStore = "https://play.google.com/store/apps/details?id=com.fuchiang.AI_Travel"
-    return "intent://shared/$tripId#Intent;" +
-           "scheme=aitravel;" +
-           "package=com.fuchiang.AI_Travel;" +
-           "S.browser_fallback_url=${android.net.Uri.encode(playStore)};" +
-           "end"
+// 產生可分享的深層連結：Firebase Hosting 轉接頁，有 App 開 App，沒有導向 Play Store
+fun buildShareLink(tripId: String): String {
+    return "https://grminitravel.web.app/shared/$tripId"
 }
 
 @RequiresApi(Build.VERSION_CODES.O)
@@ -95,7 +90,7 @@ fun TripsScreen(onTripClick: (String) -> Unit) {
                     Button(
                         onClick = {
                             val link = buildShareLink(trip.id)
-                            val text = "✈️ 我在 AI Travel 分享了行程「${trip.name}」！\n\n點擊連結查看（請用 Chrome 開啟）：\n$link\n\n（尚未安裝？連結將引導您前往 Google Play 下載 AI Travel）"
+                            val text = "✈️ 我在 AI Travel 分享了行程「${trip.name}」！\n\n點擊連結查看：\n$link"
                             val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(android.content.Intent.EXTRA_TEXT, text)

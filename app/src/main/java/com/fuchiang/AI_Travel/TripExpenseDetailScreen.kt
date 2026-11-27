@@ -83,10 +83,11 @@ fun TripExpenseDetailScreen(tripId: String?, onBackClick: () -> Unit) {
 
     // --- Dialogs ---
     if (showAddDialog) {
+        // ✅ 與「記帳」頁共用同一個新增視窗（含拍照掃描、權限請求），只是固定為本行程
         AddExpenseDialog(
-            tripId = trip.id,
+            fixedTripId = trip.id,
             onDismiss = { showAddDialog = false },
-            onConfirm = { title, amount, category, currency, date ->
+            onConfirm = { title, amount, category, currency, _, date ->
                 val newExpense = Expense(
                     id = UUID.randomUUID().toString(),
                     tripId = trip.id,
@@ -525,138 +526,6 @@ fun DayExpenseCard(
             }
         }
     }
-}
-
-// --- ✅ 新增 Dialog (含日期選擇器 + 拍照掃描) ---
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun AddExpenseDialog(
-    tripId: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String, Double, String, String, String) -> Unit
-) {
-    val context = LocalContext.current
-
-    var title by remember { mutableStateOf("") }
-    var amountStr by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("餐飲") }
-    var selectedCurrency by remember { mutableStateOf("TWD") }
-    val categories = listOf("餐飲", "住宿", "交通", "購物", "景點", "其他")
-    val allCurrencies = MockData.exchangeRates.value.keys.toList().sorted()
-
-    // 日期（var，可被 OCR 覆寫）
-    var formattedDate by remember { mutableStateOf(SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis())
-
-    // 掃描器狀態
-    var showScanner by remember { mutableStateOf(false) }
-
-    // 掃描完成後填入欄位
-    if (showScanner) {
-        CameraReceiptScannerDialog(
-            onDismiss = { showScanner = false },
-            onScanned = { result ->
-                showScanner = false
-                if (result.title.isNotBlank()) title = result.title
-                if (result.amount > 0) amountStr = InvoiceOcrHelper.formatAmount(result.amount)
-                if (result.currency.isNotBlank()) selectedCurrency = result.currency
-                if (result.category.isNotBlank()) selectedCategory = result.category
-                if (result.date.isNotBlank()) formattedDate = result.date
-            }
-        )
-    }
-
-    if (showDatePicker) {
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let {
-                        formattedDate = SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(it))
-                    }
-                    showDatePicker = false
-                }) { Text("確定", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消", color = JapaneseColor.TextSecondary) }
-            }
-        ) { DatePicker(state = datePickerState) }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("新增記帳", fontWeight = FontWeight.Bold, color = JapaneseColor.Primary) },
-        text = {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // 掃描發票按鈕
-                OutlinedButton(
-                    onClick = { showScanner = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, JapaneseColor.Accent),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = JapaneseColor.Accent)
-                ) {
-                    Icon(Icons.Filled.CameraAlt, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("掃描發票自動填入")
-                }
-
-                HorizontalDivider(color = JapaneseColor.Divider)
-
-                // 日期選擇欄位
-                Text("日期", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
-                OutlinedCard(
-                    onClick = { showDatePicker = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.outlinedCardColors(containerColor = JapaneseColor.Surface)
-                ) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CalendarToday, contentDescription = null, tint = JapaneseColor.Primary)
-                        Spacer(Modifier.width(12.dp))
-                        Text(formattedDate, color = JapaneseColor.TextPrimary)
-                    }
-                }
-
-                OutlinedTextField(
-                    amountStr,
-                    { if (it.all { c -> c.isDigit() || c == '.' }) amountStr = it },
-                    label = { Text("金額") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary)
-                )
-                CurrencySelector("幣別", selectedCurrency, { selectedCurrency = it }, allCurrencies, MockData.favoriteCurrencies)
-                OutlinedTextField(title, { title = it }, label = { Text("項目名稱") }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = JapaneseColor.Primary))
-                Text("類別", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    categories.forEach { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat },
-                            label = { Text(cat) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = JapaneseColor.Primary.copy(alpha = 0.1f), selectedLabelColor = JapaneseColor.Primary)
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amt = amountStr.toDoubleOrNull()
-                    if (title.isNotEmpty() && amt != null) {
-                        onConfirm(title, amt, selectedCategory, selectedCurrency, formattedDate)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
-            ) { Text("新增") }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("取消", color = JapaneseColor.TextSecondary) } },
-        containerColor = JapaneseColor.Surface
-    )
 }
 
 // --- ✅ 編輯 Dialog (含日期選擇器) ---

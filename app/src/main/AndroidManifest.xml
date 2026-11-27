@@ -67,12 +67,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- 深層連結：aitravel://shared/{tripId} -->
+            <!-- 深層連結：aitravel://shared/{tripId}（從 Firebase Hosting 轉接頁呼叫） -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="aitravel" android:host="shared" />
+            </intent-filter>
+            <!-- App Links：https://grminitravel.web.app/shared/{tripId}
+                 設定好 assetlinks.json 後，點連結可直接開啟 App，不需先過瀏覽器 -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="grminitravel.web.app"
+                    android:pathPrefix="/shared/" />
             </intent-filter>
         </activity>
     </application>

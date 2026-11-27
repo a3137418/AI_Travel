@@ -138,8 +138,26 @@ fun TripDetailScreen(tripId: String?, onBackClick: () -> Unit, onChatClick: (Str
                 navigationIcon = { IconButton(onClick = onBackClick) { Icon(Icons.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton({ showMenu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    val context = LocalContext.current
                     DropdownMenu(showMenu, { showMenu = false }) {
                         DropdownMenuItem(text = { Text("編輯主行程") }, onClick = { showMenu = false; showEditTripDialog = true }, leadingIcon = { Icon(Icons.Outlined.Edit, null) })
+                        DropdownMenuItem(
+                            text = { Text("分享行程連結") },
+                            onClick = {
+                                showMenu = false
+                                // 先確保行程已發布到 Firestore shared_trips，收到連結的人才能看到
+                                MockData.shareTrip(trip)
+                                val link = buildShareLink(trip.id)
+                                val text = "✈️ 我在 AI Travel 分享了行程「${trip.name}」！\n\n點擊連結查看：\n$link"
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "行程分享：${trip.name}")
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "分享行程連結"))
+                            },
+                            leadingIcon = { Icon(Icons.Filled.Share, null) }
+                        )
                         DropdownMenuItem(text = { Text("刪除行程", color = Color.Red) }, onClick = { showMenu = false; showDeleteConfirm = true }, leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = Color.Red) })
                     }
                 },

@@ -16,7 +16,8 @@
       "Bash(git *)",
       "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\MSI-NB\\\\AndroidStudioProjects\\\\gemini_travel\\\\app\\\\src\\\\main\\\\java\\\\com\\\\fuchiang\\\\AI_Travel\" -Recurse -Filter \"*.kt\")",
       "Bash(Select-Object -ExpandProperty FullName)",
-      "Bash(Sort-Object)"
+      "Bash(Sort-Object)",
+      "Bash(dir \"C:\\\\Users\\\\MSI-NB\\\\AndroidStudioProjects\\\\gemini_travel\")"
     ]
   }
 }

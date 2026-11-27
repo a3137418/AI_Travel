@@ -15,3 +15,5 @@
 local.properties
 *.jks
 *.keystore
+# Firebase CLI 部署快取
+.firebase/

@@ -12,6 +12,8 @@ class MyApplication : MultiDexApplication() {
         super.onCreate()
         // Firebase 初始化
         FirebaseApp.initializeApp(this)
+        // ✅ 統一 AI 入口（自動判斷 API Key 屬於哪家 AI）
+        AIProviderManager.init(this)
 
         // ✅ 建立通知通道
         createNotificationChannel()

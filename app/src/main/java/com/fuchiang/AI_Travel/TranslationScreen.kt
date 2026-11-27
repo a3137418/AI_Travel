@@ -148,8 +148,8 @@ fun TranslationScreen(
         focusManager.clearFocus()
 
         // ✅ 檢查 API Key
-        val model = MockData.selectedAIModel.value
-        val hasKey = if (model == "Gemini") MockData.userGeminiApiKey.value.isNotBlank() else MockData.userOpenAiApiKey.value.isNotBlank()
+        val model = AIProviderManager.currentProvider?.displayName ?: "AI"
+        val hasKey = UnifiedAIHelper.hasAnyKey()
 
         if (!hasKey) {
             Toast.makeText(context, "未設定 $model API Key，請前往設定。", Toast.LENGTH_LONG).show()

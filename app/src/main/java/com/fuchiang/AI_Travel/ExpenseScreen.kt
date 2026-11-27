@@ -158,6 +158,7 @@ fun ExpenseScreen(onTripClick: (String) -> Unit, onInvoiceScan: () -> Unit = {})
 @Composable
 fun AddExpenseDialog(
     initialExpense: Expense? = null,
+    fixedTripId: String? = null,   // 從「行程記帳」進入時固定該行程，不顯示行程選擇
     onDismiss: () -> Unit,
     onConfirm: (String, Double, String, String, String, String) -> Unit
 ) {
@@ -168,8 +169,11 @@ fun AddExpenseDialog(
     var selectedCategory by remember { mutableStateOf(initialExpense?.category ?: "餐飲") }
     var customCategory by remember { mutableStateOf("") }
     var selectedCurrency by remember { mutableStateOf(initialExpense?.currency ?: "TWD") }
+    // 可選擇的行程：只列出未封存的（固定行程時不受限制）
+    val selectableTrips = MockData.trips.filter { !it.isArchived }
     var selectedTrip by remember { mutableStateOf(
-        MockData.trips.find { it.id == initialExpense?.tripId } ?: MockData.trips.firstOrNull()
+        MockData.trips.find { it.id == (fixedTripId ?: initialExpense?.tripId) }
+            ?: selectableTrips.firstOrNull()
     ) }
 
     // 📅 日期選擇器狀態
@@ -344,8 +348,8 @@ fun AddExpenseDialog(
                     Icon(Icons.Default.ArrowForward, contentDescription = null)
                 }
 
-                // 4️⃣ 行程選擇
-                if (MockData.trips.isNotEmpty()) {
+                // 4️⃣ 行程選擇（從行程記帳進入時已固定行程，不顯示）
+                if (fixedTripId == null && selectableTrips.isNotEmpty()) {
                     Text(
                         "選擇行程",
                         style = MaterialTheme.typography.labelMedium,
@@ -383,7 +387,7 @@ fun AddExpenseDialog(
                             colors = CardDefaults.cardColors(containerColor = Color.White)
                         ) {
                             Column(modifier = Modifier.padding(8.dp)) {
-                                MockData.trips.forEach { trip ->
+                                selectableTrips.forEach { trip ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()

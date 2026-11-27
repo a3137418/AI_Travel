@@ -597,14 +597,22 @@ object MockData {
     fun getTrip(id: String) = trips.find { it.id == id }
 
     // ✅ [補回] Expense CRUD
-    fun addExpense(expense: Expense) = saveData("expenses", expense.id, expense)
+    fun addExpense(expense: Expense) {
+        // 行程已在歷史紀錄中 → 新增的記帳也一起歸入歷史
+        val tripArchived = trips.find { it.id == expense.tripId }?.isArchived == true
+        val e = if (tripArchived && !expense.isArchived) expense.copy(isArchived = true) else expense
+        saveData("expenses", e.id, e)
+    }
     fun deleteExpense(id: String) = deleteData("expenses", id)
     fun getExpensesForTrip(tripId: String) = expenses.filter { it.tripId == tripId }
 
     // ✅ [補回] Ticket CRUD
     fun addTicket(ticket: Ticket) {
-        saveData("tickets", ticket.id, ticket)
-        syncTicketExpense(ticket)
+        // 行程已在歷史紀錄中 → 新增的票券也一起歸入歷史
+        val tripArchived = trips.find { it.id == ticket.tripId }?.isArchived == true
+        val t = if (tripArchived && !ticket.isArchived) ticket.copy(isArchived = true) else ticket
+        saveData("tickets", t.id, t)
+        syncTicketExpense(t)
     }
     fun updateTicket(ticket: Ticket) {
         saveData("tickets", ticket.id, ticket)
@@ -625,7 +633,8 @@ object MockData {
                 amount = ticket.price,
                 currency = ticket.currency,
                 category = "交通",
-                date = expenseDate
+                date = expenseDate,
+                isArchived = ticket.isArchived   // 票券在歷史中，對應的記帳也在歷史中
             )
             addExpense(expense)
         } else {
@@ -816,6 +825,18 @@ object MockData {
                             Log.d(TAG, "清除重複分享：${dup.tripName} (id=${dup.id})")
                         }
                     }
+            }
+    }
+
+    /** 依 ID 直接讀取單一分享行程（深層連結用；排行榜只載入前 20 名，連結的行程可能不在其中） */
+    fun fetchSharedTrip(id: String, onResult: (SharedTrip?) -> Unit) {
+        sharedTrips.find { it.id == id }?.let { onResult(it); return }
+        if (!::db.isInitialized) db = Firebase.firestore
+        db.collection("shared_trips").document(id).get()
+            .addOnSuccessListener { snap -> onResult(if (snap.exists()) snap.toObject(SharedTrip::class.java) else null) }
+            .addOnFailureListener { e ->
+                Log.e(TAG, "讀取分享行程失敗（遊客需 Firestore 規則允許公開讀取 shared_trips）: ${e.message}")
+                onResult(null)
             }
     }
 

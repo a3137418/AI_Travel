@@ -205,7 +205,12 @@ fun AccountScreen() {
 @Composable
 fun LoginScreen(onLoginSuccess: () -> Unit) {
     val context = LocalContext.current
-    val activity = LocalContext.current as? androidx.activity.ComponentActivity
+    // 往上找到真正的 Activity（LocalContext 可能被 ContextWrapper 包住，直接轉型會得到 null → 按鈕沒反應）
+    val activity = LocalContext.current.let { ctx ->
+        var c: android.content.Context? = ctx
+        while (c is android.content.ContextWrapper && c !is androidx.activity.ComponentActivity) c = c.baseContext
+        c as? androidx.activity.ComponentActivity
+    }
     val scope = rememberCoroutineScope()
 
     var isRegisterMode by rememberSaveable { mutableStateOf(false) }
@@ -589,10 +594,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                             if (activity != null && !isLoading) {
                                 scope.launch {
                                     isLoading = true
-                                    val loginJob =
-                                        async { AuthManager.handleFacebookLoginResult() }
-                                    AuthManager.startFacebookLogin(activity)
-                                    val result = loginJob.await()
+                                    val result = AuthManager.loginWithFacebook(activity)
                                     isLoading = false
 
                                     if (result.isSuccess) {
@@ -603,7 +605,7 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                                             Toast.makeText(
                                                 context,
                                                 "FB 登入失敗: $msg",
-                                                Toast.LENGTH_SHORT
+                                                Toast.LENGTH_LONG
                                             ).show()
                                         }
                                     }
@@ -740,6 +742,8 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
     var tempMapsKey by remember { mutableStateOf(MockData.userMapsApiKey.value) }
 
     var showAiModelDialog by remember { mutableStateOf(false) }
+    // 目前使用的 AI 供應商（顯示在選單上）
+    var aiProviderLabel by remember { mutableStateOf(AIProviderManager.currentProvider?.displayName ?: "未設定") }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
 
@@ -876,81 +880,46 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
         PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
     }
 
-    // ✅ AI 設定 Dialog (優化版)
+    // ✅ AI 設定 Dialog（統一版：貼上任一家 AI 的 Key 自動判斷）
     if (showAiModelDialog) {
-        // 使用 remember 確保在 Dialog 開啟期間變數是獨立的，不會互相干擾
-        // 但這裡我們需要用傳入的值來初始化，確保每次打開都是最新的
-        var localModel by remember { mutableStateOf(selectedModel) }
-        var localGeminiKey by remember { mutableStateOf(tempGeminiKey) }
-        var localOpenAiKey by remember { mutableStateOf(tempOpenAiKey) }
         var localmapKey by remember { mutableStateOf(tempMapsKey) }
 
-
         AlertDialog(
-            onDismissRequest = { showAiModelDialog = false },
+            onDismissRequest = {
+                aiProviderLabel = AIProviderManager.currentProvider?.displayName ?: "未設定"
+                showAiModelDialog = false
+            },
             title = { Text("AI 模型與金鑰設定") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text("選擇預設模型", style = MaterialTheme.typography.labelMedium, color = JapaneseColor.TextSecondary)
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { localModel = "Gemini" }.padding(8.dp)) {
-                            RadioButton(selected = localModel == "Gemini", onClick = { localModel = "Gemini" })
-                            Text("Google Gemini 2.5 Flash")
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { localModel = "GPT-4o" }.padding(8.dp)) {
-                            RadioButton(selected = localModel == "GPT-4o", onClick = { localModel = "GPT-4o" })
-                            Text("OpenAI GPT-4o")
-                        }
-                    }
+                    // 統一 AI 設定：輸入 Key → 自動判斷供應商 → 選模型 → 測試
+                    AISettingsSection()
 
-                    Divider()
-
-                    // Gemini Key
                     Column {
-                        Text("Gemini API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(
-                            value = localGeminiKey,
-                            onValueChange = { localGeminiKey = it },
-                            placeholder = { Text("AIzaSy...") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "👉 點此免費申請 Gemini Key (官方網址)",
+                            text = "👉 免費申請 Gemini Key",
                             style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
                             color = JapaneseColor.Primary,
                             modifier = Modifier.clickable {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))
-                                context.startActivity(intent)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+                            }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "👉 申請 OpenAI Key",
+                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                            color = JapaneseColor.Primary,
+                            modifier = Modifier.clickable {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openai.com/api-keys")))
                             }
                         )
                     }
 
-                    // OpenAI Key
-                    Column {
-                        Text("OpenAI API Key", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(
-                            value = localOpenAiKey,
-                            onValueChange = { localOpenAiKey = it },
-                            placeholder = { Text("sk-...") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "👉 點此申請 OpenAI Key (官方網址)",
-                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
-                            color = JapaneseColor.Primary,
-                            modifier = Modifier.clickable {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openai.com/api-keys"))
-                                context.startActivity(intent)
-                            }
-                        )
-                    }
+                    HorizontalDivider()
+
                     // ✅ [新增] Maps Key 輸入
                     Column {
                         Text("Google Maps API Key (圖片/推薦)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -993,21 +962,26 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
             confirmButton = {
                 Button(
                     onClick = {
-                        // ✅ 更新 MockData
-                        MockData.saveAiSettings(localModel, localGeminiKey, localOpenAiKey,localmapKey)
-                        // 更新 UI 狀態以反映變更
-                        selectedModel = localModel
-                        tempGeminiKey = localGeminiKey
-                        tempOpenAiKey = localOpenAiKey
-
+                        // AI Key 已由 AISettingsSection 儲存；這裡只存 Maps Key
+                        MockData.saveAiSettings(
+                            MockData.selectedAIModel.value,
+                            MockData.userGeminiApiKey.value,
+                            MockData.userOpenAiApiKey.value,
+                            localmapKey
+                        )
+                        tempMapsKey = localmapKey
+                        aiProviderLabel = AIProviderManager.currentProvider?.displayName ?: "未設定"
                         showAiModelDialog = false
                         scope.launch { snackbarHostState.showSnackbar("AI 設定已更新") }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = JapaneseColor.Primary)
-                ) { Text("儲存") }
+                ) { Text("完成") }
             },
             dismissButton = {
-                TextButton(onClick = { showAiModelDialog = false }) { Text("取消", color = Color.Gray) }
+                TextButton(onClick = {
+                    aiProviderLabel = AIProviderManager.currentProvider?.displayName ?: "未設定"
+                    showAiModelDialog = false
+                }) { Text("關閉", color = Color.Gray) }
             }
         )
     }
@@ -1493,7 +1467,7 @@ fun LoggedInProfileScreen(onLogout: () -> Unit) {
                             PremiumMenuItem(
                                 icon = Icons.Outlined.SmartToy,
                                 title = "AI 模型設定",
-                                value = selectedModel,
+                                value = aiProviderLabel,
                                 iconBg = Color(0xFFE0F2F1),
                                 iconTint = Color(0xFF009688),
                                 onClick = { showAiModelDialog = true }

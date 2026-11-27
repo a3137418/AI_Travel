@@ -36,6 +36,7 @@ import android.util.Log
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import java.security.MessageDigest
 // 1. 這是 App 的進入點
 class MainActivity : ComponentActivity() {
@@ -104,11 +105,19 @@ class MainActivity : ComponentActivity() {
         handleDeepLink(intent)
     }
 
-    // 解析 aitravel://shared/{tripId} 並存入 MockData
+    // 解析 aitravel://shared/{tripId} 或 https://grminitravel.web.app/shared/{tripId} 並存入 MockData
     private fun handleDeepLink(intent: Intent) {
         val data = intent.data ?: return
-        if (data.scheme == "aitravel" && data.host == "shared") {
-            val tripId = data.lastPathSegment?.takeIf { it.isNotBlank() } ?: return
+        val tripId: String? = when {
+            data.scheme == "aitravel" && data.host == "shared" ->
+                data.lastPathSegment?.takeIf { it.isNotBlank() }
+            (data.scheme == "https" || data.scheme == "http") &&
+                data.host == "grminitravel.web.app" &&
+                data.pathSegments.size >= 2 && data.pathSegments[0] == "shared" ->
+                data.pathSegments[1].takeIf { it.isNotBlank() }
+            else -> null
+        }
+        if (tripId != null) {
             MockData.pendingDeepLinkTripId.value = tripId
         }
     }

@@ -17,6 +17,7 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FacebookAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -123,59 +124,68 @@ object AuthManager {
     }
 
     /**
-     * 啟動 Facebook 登入
+     * Facebook 登入（一次完成：先註冊回呼 → 再開啟登入畫面 → 等結果 → 登入 Firebase）
+     *
+     * 修正重點：
+     *  1. 先 logOut() 清掉手機上殘留 / 過期的 FB token（常見「登入後沒反應」或「使用者不符」）
+     *  2. 回呼一定在開啟登入畫面「之前」註冊，避免結果回來時沒人接
+     *  3. 同一個 Email 已用 Google / Email 註冊過時，給明確的中文提示
      */
+    suspend fun loginWithFacebook(activity: ComponentActivity): Result<String> =
+        suspendCancellableCoroutine { cont ->
+            val loginManager = LoginManager.getInstance()
+            try { loginManager.logOut() } catch (_: Exception) { }
+
+            loginManager.registerCallback(
+                facebookCallbackManager,
+                object : FacebookCallback<LoginResult> {
+                    override fun onSuccess(result: LoginResult) {
+                        Log.d("AuthManager", "Facebook 登入回調成功，開始登入 Firebase")
+                        val credential = FacebookAuthProvider.getCredential(result.accessToken.token)
+                        auth.signInWithCredential(credential)
+                            .addOnSuccessListener {
+                                Log.d("AuthManager", "Facebook 登入 Firebase 成功")
+                                if (cont.isActive) cont.resume(Result.success("Facebook 登入成功"))
+                            }
+                            .addOnFailureListener { e ->
+                                Log.e("AuthManager", "Facebook 登入 Firebase 失敗: ${e.javaClass.simpleName} ${e.message}")
+                                val friendly = when (e) {
+                                    is FirebaseAuthUserCollisionException ->
+                                        "這個 Facebook 的 Email 已經用 Google 或 Email 註冊過，請改用原本的方式登入"
+                                    else -> e.message ?: "Firebase 驗證失敗"
+                                }
+                                loginManager.logOut()
+                                if (cont.isActive) cont.resume(Result.failure(Exception(friendly)))
+                            }
+                    }
+
+                    override fun onCancel() {
+                        Log.w("AuthManager", "使用者取消 Facebook 登入")
+                        if (cont.isActive) cont.resume(Result.failure(Exception("使用者取消登入")))
+                    }
+
+                    override fun onError(error: FacebookException) {
+                        Log.e("AuthManager", "Facebook 登入錯誤: ${error.message}")
+                        val msg = error.message ?: "未知錯誤"
+                        val friendly = when {
+                            msg.contains("key hash", ignoreCase = true) ->
+                                "Facebook 金鑰雜湊不符：請到 Facebook 開發者後台加入此版本的 Key Hash（$msg）"
+                            msg.contains("CONNECTION_FAILURE", ignoreCase = true) -> "網路連線失敗，請稍後再試"
+                            else -> msg
+                        }
+                        if (cont.isActive) cont.resume(Result.failure(Exception(friendly)))
+                    }
+                }
+            )
+            cont.invokeOnCancellation { loginManager.unregisterCallback(facebookCallbackManager) }
+
+            Log.d("AuthManager", "啟動 Facebook 登入")
+            loginManager.logIn(activity, facebookCallbackManager, listOf("email", "public_profile"))
+        }
+
+    /** 舊介面：保留相容 */
     fun startFacebookLogin(activity: ComponentActivity) {
-        Log.d("AuthManager", "啟動 Facebook 登入")
-        LoginManager.getInstance().logIn(
-            activity,
-            facebookCallbackManager,
-            listOf("email", "public_profile")
-        )
-    }
-
-    /**
-     * 處理 Facebook 登入結果
-     */
-    suspend fun handleFacebookLoginResult(): Result<String> = suspendCancellableCoroutine { cont ->
-        LoginManager.getInstance().registerCallback(
-            facebookCallbackManager,
-            object : FacebookCallback<LoginResult> {
-                override fun onSuccess(result: LoginResult) {
-                    Log.d("AuthManager", "Facebook 登入回調成功")
-                    val token = result.accessToken.token
-                    val credential = FacebookAuthProvider.getCredential(token)
-
-                    auth.signInWithCredential(credential)
-                        .addOnSuccessListener {
-                            Log.d("AuthManager", "Facebook 登入 Firebase 成功")
-                            if (cont.isActive) {
-                                cont.resume(Result.success("Facebook 登入成功"))
-                            }
-                        }
-                        .addOnFailureListener { e ->
-                            Log.e("AuthManager", "Facebook 登入 Firebase 失敗: ${e.message}")
-                            if (cont.isActive) {
-                                cont.resume(Result.failure(e))
-                            }
-                        }
-                }
-
-                override fun onCancel() {
-                    Log.w("AuthManager", "使用者取消 Facebook 登入")
-                    if (cont.isActive) {
-                        cont.resume(Result.failure(Exception("使用者取消登入")))
-                    }
-                }
-
-                override fun onError(error: FacebookException) {
-                    Log.e("AuthManager", "Facebook 登入錯誤: ${error.message}")
-                    if (cont.isActive) {
-                        cont.resume(Result.failure(error))
-                    }
-                }
-            }
-        )
+        LoginManager.getInstance().logIn(activity, facebookCallbackManager, listOf("email", "public_profile"))
     }
 
     /**
@@ -219,8 +229,9 @@ object AuthManager {
         return try {
             val db = FirebaseFirestore.getInstance()
             // 刪除 Firestore 中所有使用者資料
+            // 與 MockData 實際使用的集合名稱一致（原本名稱寫錯，資料不會被刪）
             val collections = listOf("trips", "tickets", "expenses", "events",
-                "packingItems", "chatMessages", "userProfile", "photos")
+                "packing", "chat_history", "profile", "gallery")
             for (col in collections) {
                 val docs = db.collection("users").document(userId)
                     .collection(col).get().await()
@@ -229,7 +240,7 @@ object AuthManager {
             db.collection("users").document(userId).delete().await()
             // 刪除公開分享的行程
             val sharedTrips = db.collection("shared_trips")
-                .whereEqualTo("userId", userId).get().await()
+                .whereEqualTo("sharedByUid", userId).get().await()
             for (doc in sharedTrips) doc.reference.delete().await()
             // 刪除 Firebase Auth 帳號
             auth.currentUser?.delete()?.await()
